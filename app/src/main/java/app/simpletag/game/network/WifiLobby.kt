@@ -42,6 +42,7 @@ internal class WifiLobby(
     private var session: Room? = null
     private val services = mutableMapOf<String, NsdServiceInfo>()
 
+    fun register(id: String, profile: app.simpletag.game.vision.Profile?) { session?.register(id, profile) }
     fun ready(value: Boolean) { session?.ready(value) }
     fun manage(action: Room.Action, id: String = "") { session?.manage(action, id) }
 

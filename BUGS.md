@@ -48,3 +48,12 @@ visible while the landscape keyboard is open.
 - Wi-Fi discovery, device isolation, permission recovery and handoff between
   physical phones remain unverified. Loopback tests cannot validate router
   multicast behavior. System picker routing is simulated until registration.
+
+## Milestone 4 · 0.4.0
+
+No blocking regression in the supplied milestone 3 report. A chair with
+the same hue as a patch can show the same name. A shared pattern can also
+fool the matcher. Use distinctive samples and avoid matching backgrounds.
+Low light, distance, changing white balance or an obscured center can cause
+misses. Check both phones for preview timestamp alignment at all zooms.
+No real-world accuracy or range has been established.

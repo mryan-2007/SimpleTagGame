@@ -26,6 +26,7 @@ import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import app.simpletag.game.vision.PreviewSession
 import app.simpletag.game.camera.CameraStatus
 import app.simpletag.game.camera.CameraXFrameSource
 import app.simpletag.game.camera.FrameSource
@@ -56,6 +57,19 @@ class CameraPreviewActivity : ComponentActivity() {
     private var started = false
     private var fake = false
 
+    private lateinit var target: TextView
+    private val recognition = object : Runnable {
+        override fun run() {
+            showTarget(false)
+            if (started) target.postDelayed(this, 67)
+        }
+    }
+
+    private fun showTarget(shot: Boolean) {
+        val name = if (panel == Panel.CAMERA && status is CameraStatus.Ready) source.identify(shot) else null
+        if (target.text != name.orEmpty()) target.text = name.orEmpty()
+    }
+
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         if (it) startCamera() else renderCameraStatus()
     }
@@ -71,10 +85,17 @@ class CameraPreviewActivity : ComponentActivity() {
         hud = CameraHud(this, settings, weapon, ::control, ::select)
         root.addView(source.view, FrameLayout.LayoutParams(-1, -1))
         root.addView(hud, FrameLayout.LayoutParams(-1, -1))
+        target = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            setShadowLayer(5f, 1f, 1f, Color.BLACK)
+            textSize = 22f
+        }
+        root.addView(target, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
         root.setOnApplyWindowInsetsListener { _, insets ->
             val cutout = insets.displayCutout
             safe.set(cutout?.safeInsetLeft ?: 0, cutout?.safeInsetTop ?: 0,
                 cutout?.safeInsetRight ?: 0, cutout?.safeInsetBottom ?: 0)
+            target.setPadding(0, safe.top + dp(6), 0, 0)
             hud.insets(safe.left, safe.top, safe.right, safe.bottom)
             insetOverlay()
             insets
@@ -94,6 +115,9 @@ class CameraPreviewActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        if (!isFinishing && !isChangingConfigurations) PreviewSession.disconnect?.invoke()
+        target.removeCallbacks(recognition)
+        target.text = ""
         started = false
         source.stop()
         status = CameraStatus.Starting
@@ -123,6 +147,8 @@ class CameraPreviewActivity : ComponentActivity() {
     private fun startCamera() {
         if (started || !hasPermission()) return
         started = true
+        target.removeCallbacks(recognition)
+        target.post(recognition)
         source.start { state ->
             status = state
             val ready = state as? CameraStatus.Ready
@@ -184,6 +210,7 @@ class CameraPreviewActivity : ComponentActivity() {
             Control.FIRE -> {
                 val now = SystemClock.uptimeMillis()
                 if (weapon.fire(now)) {
+                    showTarget(true)
                     play(ToneGenerator.TONE_PROP_BEEP2, 75)
                     hud.refresh()
                 }

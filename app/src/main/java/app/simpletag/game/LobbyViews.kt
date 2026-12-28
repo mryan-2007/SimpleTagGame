@@ -63,13 +63,31 @@ internal fun MainActivity.renderLobby(view: RoomView, wifi: WifiLobby) {
         val players = room?.players.orEmpty().filter { it.bravo == bravo }
         if (players.isEmpty()) column.row().label(getString(R.string.empty_team))
         for (player in players) {
+            fun LinearLayout.card() {
+                if (host && enabled) setOnClickListener {
+                    registration = Registration(this@renderLobby, wifi, player).also { it.open() }
+                }
+            }
             val leader = player.id == room?.host
             with(column.row()) {
+                card()
                 label(if (leader) getString(R.string.host_name, player.name) else player.name, true)
                 if (host) control(R.string.change_team, Action.SWITCH, player.id)
             }
             val status = getString(if (player.ready) R.string.ready else R.string.not_ready)
-            column.row().label(getString(R.string.pending, team, status))
+            with(column.row()) {
+                card()
+                val profile = player.profile
+                if (profile == null) {
+                    label(getString(if (host) R.string.pending else R.string.awaiting, team, status))
+                } else {
+                    val size = (44 * resources.displayMetrics.density).toInt()
+                    addView(android.widget.ImageView(context).apply {
+                        setImageBitmap(profile.samples.first().icon())
+                    }, size, size)
+                    label("$team · ${profile.method.name} ×${profile.samples.size} · $status")
+                }
+            }
             if (host && !leader) with(column.row()) {
                 control(R.string.kick, Action.KICK, player.id)
                 control(R.string.transfer, Action.TRANSFER, player.id)

@@ -2,6 +2,7 @@ package app.simpletag.game.network
 
 import app.simpletag.game.navigation.EntryValidation
 import java.util.UUID
+import app.simpletag.game.vision.Profile
 
 internal fun token() = UUID.randomUUID().toString()
 
@@ -10,8 +11,10 @@ internal data class Player(
     val name: String,
     val bravo: Boolean = false,
     val ready: Boolean = false,
-    val registered: Boolean = false
-)
+    val profile: Profile? = null
+) {
+    val registered get() = profile != null
+}
 
 internal data class Lobby(
     val code: String,
@@ -25,15 +28,16 @@ internal data class Lobby(
         players.count { it.bravo } in 1..2 && players.count { !it.bravo } in 1..2 &&
         players.all { it.ready && it.registered }
 
-    // Nicknames cannot contain control characters. Registration stays locally pending.
+    // Nicknames cannot contain control characters.
     fun encode() = listOf(code, host, epoch, locked, instance).joinToString("\t") +
-        players.joinToString("") { "\t${it.id}\t${it.name}\t${it.bravo}\t${it.ready}" }
+        players.joinToString("") { "\t${it.id}\t${it.name}\t${it.bravo}\t${it.ready}\t${it.profile?.encode().orEmpty()}" }
 
     companion object {
         fun decode(fields: List<String>): Lobby {
-            val players = fields.drop(5).chunked(4).map {
+            val players = fields.drop(5).chunked(5).map {
                 require(it[0].length == 36 && EntryValidation.nickname(it[1]) == it[1])
-                Player(it[0], it[1], it[2].toBooleanStrict(), it[3].toBooleanStrict())
+                Player(it[0], it[1], it[2].toBooleanStrict(), it[3].toBooleanStrict(),
+                    it[4].takeIf(String::isNotEmpty)?.let(Profile::decode))
             }
             require(players.size in 1..4 && players.distinctBy { it.id }.size == players.size)
             require(players.any { it.id == fields[1] })

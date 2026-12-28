@@ -23,6 +23,9 @@ grep -F "sdkVersion:'29'" "$RUNNER_TEMP/info"
 unzip -Z1 "$out" > "$RUNNER_TEMP/entries"
 for abi in arm64-v8a armeabi-v7a x86_64; do
   grep -Fx "lib/$abi/libsimpletag.so" "$RUNNER_TEMP/entries"
+  for lib in opencv_java4 c++_shared; do
+    [[ $(grep -Fxc "lib/$abi/lib$lib.so" "$RUNNER_TEMP/entries") == 1 ]]
+  done
 done
 cd delivery
 printf '%s\n' "$GITHUB_SHA" > commit.txt

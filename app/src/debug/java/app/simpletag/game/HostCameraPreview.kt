@@ -11,7 +11,7 @@ internal fun MainActivity.bindHostCameraPreview(nickname: String) {
         id = R.id.camera_preview
         setText(R.string.camera_preview)
         setOnClickListener {
-            startActivity(Intent(this@bindHostCameraPreview, CameraPreviewActivity::class.java)
+            launchPreview(Intent(this@bindHostCameraPreview, CameraPreviewActivity::class.java)
                 .putExtra(CameraPreviewActivity.NICKNAME, nickname))
         }
     }

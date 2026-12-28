@@ -1,6 +1,7 @@
 package app.simpletag.game
 
 import app.simpletag.game.network.*
+import app.simpletag.game.vision.*
 import app.simpletag.game.network.Room.Action.*
 import org.java_websocket.client.WebSocketClient
 import org.java_websocket.handshake.ServerHandshake
@@ -80,6 +81,35 @@ class RoomTest {
         e.await { it.status.startsWith("Host disconnected") && it.lobby == null }
     }
 
+    private fun patch(hue: Int): Profile {
+        val data = FloatArray(32)
+        data[0] = 1f
+        data[29] = hue.toFloat()
+        data[30] = 1f
+        return Profile(Method.PATCH, List(5) { Sample(data, ByteArray(512)) })
+    }
+
+    @Test fun registrationIsHostOnlyAndRejectsRedSeamConflict() {
+        val a = Phone("A")
+        a.room.host()
+        val b = Phone("B")
+        a.approve(b)
+        a.room.register(a.view.me, patch(179))
+        b.await { it.lobby?.players?.first()?.profile == patch(179) }
+        b.room.register(b.view.me, patch(90))
+        b.room.ready(true)
+        a.await { it.lobby?.players?.last()?.ready == true }
+        a.room.register(b.view.me, patch(2))
+        assertFalse(a.await { it.status.startsWith("Too similar") }.lobby!!.players.last().registered)
+        a.room.register(b.view.me, patch(90))
+        b.await { it.lobby?.players?.last()?.run { registered && !ready } == true }
+        a.room.register(b.view.me, null)
+        b.await { it.lobby?.players?.last()?.registered == false }
+        assertThrows(IllegalArgumentException::class.java) { Profile.decode("PATCH,AAAA") }
+        assertThrows(IllegalArgumentException::class.java) { Profile(Method.PATCH, emptyList()) }
+        assertThrows(IllegalArgumentException::class.java) { Profile(Method.PATCH, patch(1).samples.take(1) + patch(2).samples) }
+    }
+
     @Test fun transfersFrozenRosterAndAuthorityWithThreeClients() {
         val a = Phone("A")
         a.room.host()
@@ -91,9 +121,15 @@ class RoomTest {
         a.room.manage(SWITCH, c.view.me)
         a.room.manage(LOCK)
         listOf(a,b,c,d).forEach { it.room.ready(true) }
-        val before = a.await { it.lobby?.run { locked && players.all { p -> p.ready } } == true }.lobby!!
-        assertFalse(before.canStart)
-        assertTrue(before.copy(players = before.players.map { it.copy(registered = true) }).canStart)
+        val pending = a.await { it.lobby?.run { locked && players.all { p -> p.ready } } == true }.lobby!!
+        assertFalse(pending.canStart)
+        pending.players.forEachIndexed { i, player -> a.room.register(player.id, patch(i * 40)) }
+        listOf(a,b,c,d).forEach { phone ->
+            phone.await { it.lobby?.players?.all { p -> p.registered && !p.ready } == true }
+        }
+        listOf(a,b,c,d).forEach { it.room.ready(true) }
+        val before = a.await { it.lobby?.canStart == true }.lobby!!
+        assertTrue(before.canStart)
         a.room.manage(TRANSFER, b.view.me)
         val after = before.copy(host = b.view.me, epoch = 2)
         listOf(a,b,c,d).forEach { phone -> phone.await { it.lobby == after && !it.frozen } }

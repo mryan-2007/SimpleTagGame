@@ -60,3 +60,19 @@ discovery and lifecycle events. Bash syntax, XML and whitespace checks passed.
 GitHub Actions handles the Android build, lint, instrumentation and launch.
 Physical step 3 is pending on two and four phones, including rejoining after
 handoff and minimizing each role separately.
+
+## Milestone 4 · 0.4.0
+
+The milestone 3 player report was “The results are okay, no problems”.
+No model, Android version or individual checks were supplied.
+
+Host registration uses CameraX or the system picker, adjustable crops,
+color previews and one to five samples. Approved peers receive descriptors
+and tiny thumbnails in room state. Edits reset the affected Ready flag.
+Both phones can open Camera preview for top-center identification. Fire
+checks fresh central evidence without combat. Start remains a readiness gate.
+
+Termux passed 17 JVM tests including simulated loopback profile synchronization,
+conflicts and handoff. Bash, XML and whitespace checks passed. GitHub Actions
+runs the Android build, lint, native synthetic fixtures, ABI checks and emulator
+launch. Physical step 4 still needs two phones and a player report.

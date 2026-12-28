@@ -9,8 +9,10 @@ import android.os.Looper
 import android.util.Size
 import android.view.View
 import android.view.ViewTreeObserver
+import android.view.TextureView
+import app.simpletag.game.vision.Matcher
+import app.simpletag.game.vision.PreviewSession
 import androidx.activity.ComponentActivity
-import androidx.camera.core.AspectRatio
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
@@ -50,9 +52,37 @@ class CameraXFrameSource(private val owner: ComponentActivity) : FrameSource {
     private data class Geometry(val sensorToView: Matrix, val bounds: Bounds, val zoom: Int)
     @Volatile private var samplingEpoch = Any()
     @Volatile private var geometry: Geometry? = null
-    @Volatile private var sample: Pair<Geometry, AimSample>? = null
-    override val latestSample: AimSample?
-        get() = sample?.takeIf { it.first === geometry }?.second
+
+
+    // Keep a short history since preview and analysis may arrive in either order.
+    private class Slot {
+        val matcher = Matcher()
+        var geometry: Geometry? = null
+        var sensorTime = 0L
+    }
+    private val history = Array(6) { Slot() }
+    private var cursor = 0
+    private val field = IntArray(1024)
+    private val core = IntArray(1024)
+    private val inverse = Matrix()
+    private val mapping = Matrix()
+    private val a = FloatArray(9)
+
+    override fun identify(shot: Boolean): String? {
+        val active = geometry ?: return null
+        val texture = view.getChildAt(0) as? TextureView ?: return null
+        val displayed = texture.surfaceTexture?.timestamp ?: return null
+        val now = System.nanoTime()
+        synchronized(history) {
+            var best: Slot? = null
+            for (slot in history) {
+                if (slot.geometry !== active || displayed - slot.sensorTime !in 0L..50_000_000L) continue
+                if (best == null || slot.sensorTime > best.sensorTime) best = slot
+            }
+            val selected = best ?: return null
+            return selected.matcher.identify(now, PreviewSession.targets, shot)
+        }
+    }
 
     private val layout = View.OnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
         if (r - l != oldR - oldL || b - t != oldB - oldT) bind()
@@ -150,14 +180,9 @@ class CameraXFrameSource(private val owner: ComponentActivity) : FrameSource {
             preview = previewUseCase
             analysis = analysisUseCase
             val epoch = samplingEpoch
-            var lastFrame = Long.MIN_VALUE
             analysisUseCase.setAnalyzer(worker) { image ->
                 try {
-                    val timestamp = image.imageInfo.timestamp
-                    if (lastFrame == Long.MIN_VALUE || timestamp - lastFrame >= 66_666_666L) {
-                        lastFrame = timestamp
-                        if (samplingEpoch === epoch) readSample(image, epoch)
-                    }
+                    if (samplingEpoch === epoch) readSample(image, epoch)
                 } finally {
                     image.close()
                 }
@@ -233,36 +258,55 @@ class CameraXFrameSource(private val owner: ComponentActivity) : FrameSource {
 
     private fun readSample(image: ImageProxy, epoch: Any) {
         val frameGeometry = geometry ?: return
-        val viewToSensor = Matrix()
-        if (!frameGeometry.sensorToView.invert(viewToSensor)) return
-        val matrix = Matrix().apply { setConcat(image.imageInfo.sensorToBufferTransformMatrix, viewToSensor) }
-        val a = FloatArray(9)
-        matrix.getValues(a)
+        val received = System.nanoTime()
+        if (!frameGeometry.sensorToView.invert(inverse)) return
+        mapping.setConcat(image.imageInfo.sensorToBufferTransformMatrix, inverse)
+        mapping.getValues(a)
         val crop = image.cropRect
         val bounds = frameGeometry.bounds
-        val transform = SampleTransform(bounds, Bounds(crop.left, crop.top, crop.right, crop.bottom),
-            Affine(a[0], a[1], a[2], a[3], a[4], a[5]), frameGeometry.zoom)
-        val centerX = bounds.width / 2f
-        val centerY = bounds.height / 2f
-        val center = transform.pixel(centerX, centerY) ?: return
-        val radius = owner.resources.displayMetrics.density * 4
-        val colors = IntArray(15)
+        val cx = bounds.width * .5f
+        val cy = bounds.height * .5f
+        val radius = owner.resources.displayMetrics.density * 16f / frameGeometry.zoom
         val planes = image.planes
-        for (i in 0..4) {
-            val sx = centerX + when (i) { 1 -> -radius; 2 -> radius; else -> 0f }
-            val sy = centerY + when (i) { 3 -> -radius; 4 -> radius; else -> 0f }
-            val point = transform.pixel(sx, sy) ?: return
-            for (channel in 0..2) {
-                val x = point.x.toInt() shr (if (channel == 0) 0 else 1)
-                val y = point.y.toInt() shr (if (channel == 0) 0 else 1)
-                val plane = planes[channel]
-                val offset = y * plane.rowStride + x * plane.pixelStride
-                if (offset !in 0 until plane.buffer.limit()) return
-                colors[i * 3 + channel] = plane.buffer.get(offset).toInt() and 255
-            }
+        val yPlane = planes[0]
+        val uPlane = planes[1]
+        val vPlane = planes[2]
+        val yBuffer = yPlane.buffer
+        val uBuffer = uPlane.buffer
+        val vBuffer = vPlane.buffer
+        val yr = yPlane.rowStride
+        val ur = uPlane.rowStride
+        val vr = vPlane.rowStride
+        val yp = yPlane.pixelStride
+        val up = uPlane.pixelStride
+        val vp = vPlane.pixelStride
+        for (i in field.indices) {
+            val sx = cx + (i % 32 - 15.5f) * radius / 16
+            val sy = cy + (i / 32 - 15.5f) * radius / 16
+            val x = (a[0] * sx + a[1] * sy + a[2]).toInt()
+            val y = (a[3] * sx + a[4] * sy + a[5]).toInt()
+            if (!crop.contains(x, y)) return
+            val yi = y * yr + x * yp
+            val ui = (y shr 1) * ur + (x shr 1) * up
+            val vi = (y shr 1) * vr + (x shr 1) * vp
+            if (yi !in 0 until yBuffer.limit() || ui !in 0 until uBuffer.limit() || vi !in 0 until vBuffer.limit()) return
+            val luma = ((yBuffer.get(yi).toInt() and 255) - 16) * 298
+            val u = (uBuffer.get(ui).toInt() and 255) - 128
+            val v = (vBuffer.get(vi).toInt() and 255) - 128
+            val r = ((luma + 409 * v + 128) shr 8).coerceIn(0, 255)
+            val g = ((luma - 100 * u - 208 * v + 128) shr 8).coerceIn(0, 255)
+            val b = ((luma + 516 * u + 128) shr 8).coerceIn(0, 255)
+            field[i] = android.graphics.Color.rgb(r, g, b)
         }
-        if (samplingEpoch === epoch && geometry === frameGeometry) {
-            sample = frameGeometry to AimSample(image.imageInfo.timestamp, center.x.toInt(), center.y.toInt(), colors)
+        // The inner 8x8 cells span a circular 4dp radius at every zoom.
+        for (i in core.indices) core[i] = field[(12 + i / 128) * 32 + 12 + (i % 32) / 4]
+        val slot = history[cursor]
+        synchronized(history) { slot.geometry = null }
+        slot.matcher.update(received, field, core)
+        if (samplingEpoch === epoch && geometry === frameGeometry) synchronized(history) {
+            slot.sensorTime = image.imageInfo.timestamp
+            slot.geometry = frameGeometry
+            cursor = (cursor + 1) % history.size
         }
     }
 
@@ -280,7 +324,7 @@ class CameraXFrameSource(private val owner: ComponentActivity) : FrameSource {
         bound?.cameraInfo?.cameraState?.removeObservers(owner)
         samplingEpoch = Any()
         geometry = null
-        sample = null
+        synchronized(history) { history.forEach { it.geometry = null } }
         analysis?.clearAnalyzer()
         val useCases = listOfNotNull(preview, analysis)
         if (useCases.isNotEmpty()) provider?.unbind(*useCases.toTypedArray())

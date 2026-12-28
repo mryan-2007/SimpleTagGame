@@ -30,7 +30,8 @@
     <string name="transfer">Make host</string>
     <string name="host_name">%1$s · Host</string>
     <string name="room">Room %1$s</string>
-    <string name="pending">%1$s · Registration pending · %2$s</string>
+    <string name="pending">%1$s · Tap to register · %2$s</string>
+    <string name="awaiting">%1$s · Registration pending · %2$s</string>
     <string name="not_ready">Not ready</string>
     <string name="left_room">Disconnected. Go back to reopen or join a room.</string>
 </resources>

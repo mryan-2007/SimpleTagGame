@@ -5,12 +5,13 @@ import app.simpletag.game.hud.CameraDisplay
 
 interface FrameSource {
     val view: View
-    val latestSample: AimSample?
+    val latestSample: AimSample? get() = null
     fun start(onState: (CameraStatus) -> Unit)
     fun stop()
     fun close() = stop()
     fun display(zoom: Int, display: CameraDisplay)
     fun torch(enabled: Boolean)
+    fun identify(shot: Boolean): String? = null
 }
 
 sealed interface CameraStatus {

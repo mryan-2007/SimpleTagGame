@@ -23,7 +23,7 @@ android {
         }
         externalNativeBuild {
             cmake {
-                arguments += "-DANDROID_STL=none"
+                arguments += "-DANDROID_STL=c++_shared"
             }
         }
     }
@@ -61,9 +61,9 @@ kotlin {
 
 dependencies {
     implementation("org.java-websocket:Java-WebSocket:1.6.0")
-    debugImplementation("androidx.activity:activity:1.10.1")
+    implementation("androidx.activity:activity:1.10.1")
     for (module in listOf("camera-camera2", "camera-lifecycle", "camera-view")) {
-        debugImplementation("androidx.camera:$module:1.4.2")
+        implementation("androidx.camera:$module:1.4.2")
     }
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test:runner:1.6.2")

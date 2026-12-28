@@ -1,6 +1,10 @@
 package app.simpletag.game
 
-import android.app.Activity
+import androidx.activity.ComponentActivity
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import app.simpletag.game.vision.PreviewSession
+import app.simpletag.game.vision.Target
 import android.content.Context
 import android.content.Intent
 import app.simpletag.game.network.RoomLifetime
@@ -24,7 +28,7 @@ import app.simpletag.game.navigation.EntryValidation
 import app.simpletag.game.navigation.enterImmersiveMode
 import app.simpletag.game.preferences.LocalSettings
 
-class MainActivity : Activity() {
+class MainActivity : ComponentActivity() {
     private enum class Screen { LOGO, HOME, ENTRY, SETTINGS, LOBBY }
 
     private lateinit var container: FrameLayout
@@ -32,7 +36,36 @@ class MainActivity : Activity() {
     private var screen = Screen.LOGO
     private var wifi: WifiLobby? = null
     private val lifetime = RoomLifetime()
-    private var pickerRequest: Int? = null
+    internal var registration: Registration? = null
+    private var previewing = false
+    private val camera = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        registration?.camera(it)
+    }
+    private val picker = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) {
+        lifetime.pickerReturned()
+        if (it != null) registration?.photo(it)
+    }
+    private val preview = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        previewing = false
+        PreviewSession.disconnect = null
+    }
+
+    internal fun launchPreview(intent: Intent) {
+        previewing = true
+        PreviewSession.disconnect = ::leaveRoom
+        preview.launch(intent)
+    }
+
+    internal fun requestCamera() = camera.launch(android.Manifest.permission.CAMERA)
+    internal fun pickPhoto() {
+        lifetime.pickerOpened()
+        try {
+            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        } catch (failure: RuntimeException) {
+            lifetime.pickerReturned()
+            throw failure
+        }
+    }
     private var joining = false
     private var nickname = ""
     private var roomCode = ""
@@ -85,6 +118,8 @@ class MainActivity : Activity() {
     }
 
     private fun show(destination: Screen) {
+        registration?.close()
+        PreviewSession.clear()
         wifi?.close()
         wifi = null
         screen = destination
@@ -165,53 +200,35 @@ class MainActivity : Activity() {
         if (!joining) bindHostCameraPreview(nickname)
         wifi = WifiLobby(this, nickname, roomCode) { view ->
             wifi?.let {
+                registration?.sync(view)
+                PreviewSession.targets = view.lobby?.players.orEmpty().mapNotNull { p ->
+                    p.profile?.let { profile -> Target(p.name, profile) }
+                }
                 renderLobby(view, it)
-                if (view.lobby != null) showHostPreviewButton(view.hosting, nickname)
+                if (view.lobby != null) showHostPreviewButton(true, nickname)
             }
         }
         wifi?.start()
     }
 
-    // Only a system image selection with a result can keep the room alive on Stop.
-    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
-        if (requestCode >= 0 && screen == Screen.LOBBY &&
-            intent.action in listOf(Intent.ACTION_OPEN_DOCUMENT, Intent.ACTION_GET_CONTENT,
-                "android.provider.action.PICK_IMAGES")) {
-            pickerRequest = requestCode
-            lifetime.pickerOpened()
+    private fun leaveRoom() {
+        registration?.close()
+        PreviewSession.clear()
+        wifi?.let {
+            it.close()
+            renderLobby(RoomView(getString(R.string.left_room)), it)
+            wifi = null
         }
-        try {
-            super.startActivityForResult(intent, requestCode, options)
-        } catch (failure: RuntimeException) {
-            clearPicker(requestCode)
-            throw failure
-        }
-    }
-
-    private fun clearPicker(requestCode: Int) {
-        if (pickerRequest == requestCode) {
-            pickerRequest = null
-            lifetime.pickerReturned()
-        }
-    }
-
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        clearPicker(requestCode)
-        super.onActivityResult(requestCode, resultCode, data)
     }
 
     override fun onStop() {
-        if (lifetime.disconnectOnStop()) {
-            wifi?.let {
-                it.close()
-                renderLobby(RoomView(getString(R.string.left_room)), it)
-                wifi = null
-            }
-        }
+        if (!previewing && lifetime.disconnectOnStop()) leaveRoom()
         super.onStop()
     }
 
     override fun onDestroy() {
+        registration?.close()
+        PreviewSession.clear()
         wifi?.close()
         wifi = null
         super.onDestroy()

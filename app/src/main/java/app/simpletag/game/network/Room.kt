@@ -8,6 +8,7 @@ import org.java_websocket.handshake.ClientHandshake
 import org.java_websocket.handshake.ServerHandshake
 import org.java_websocket.server.WebSocketServer
 import java.net.InetAddress
+import app.simpletag.game.vision.Profile
 import java.net.InetSocketAddress
 import java.net.URI
 import java.nio.ByteBuffer
@@ -19,7 +20,7 @@ import javax.net.SocketFactory
 internal const val UNREACHABLE = "Room unreachable. Check the code, allow local network access and use the same non-guest Wi-Fi with device isolation off."
 internal const val DENIED = "Network access denied. Allow local network or nearby devices in app settings and retry."
 private const val LOST = "Host disconnected. Room ended. Go back to create or join a room."
-private fun draft() = Draft_6455(emptyList(), 4096)
+private fun draft() = Draft_6455(emptyList(), 24576)
 
 // One queue owns both ends during a transfer. Socket callbacks only enqueue events.
 internal class Room(
@@ -83,6 +84,17 @@ internal class Room(
         transfer = null
         if (reason != null) changed(RoomView(reason, ended = true))
         queue.shutdownNow()
+    }
+
+    fun register(id: String, profile: Profile?) = post {
+        val room = state ?: return@post
+        if (room.host != me || transfer != null || room.players.none { it.id == id }) return@post
+        if (profile != null && room.players.any {
+                it.id != id && it.profile?.conflicts(profile) == true
+            }) return@post render("Too similar to another player. Choose a distinct appearance.")
+        publish(room.copy(players = room.players.map {
+            if (it.id == id) it.copy(profile = profile, ready = false) else it
+        }))
     }
 
     fun ready(value: Boolean) = post {
