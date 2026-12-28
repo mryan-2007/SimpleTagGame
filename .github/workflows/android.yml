@@ -31,7 +31,9 @@ jobs:
           echo "ST_KIND=$kind" >> "$GITHUB_ENV"
           echo "ST_CODE=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
       - name: Install pinned Android SDK packages
-        run: sdkmanager "platforms;android-36" "ndk;28.2.13676358" "cmake;3.22.1"
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-36" "ndk;28.2.13676358" "cmake;3.22.1"
       - name: Compile, test, lint and assemble
         run: |
           set -euo pipefail

@@ -14,6 +14,7 @@ and vibration preferences, and JNI startup verification. LAN controls are
 disabled until stage 3.
 
 Added JVM validation tests and a debug emulator test for startup, home actions,
-entry errors, lobby navigation, settings persistence, and JNI. CI and
-delivery results are pending. No physical test result was supplied. Next
+entry errors, lobby navigation, settings persistence, and JNI. Local JUnit validation (4 tests), a Termux JVM JNI smoke test, Bash
+syntax, XML parsing, wrapper checksum, and diff checks passed. GitHub
+Android build and delivery results are pending. No physical test result was supplied. Next
 physical check is TESTING.md step 1, including both local lobby paths.
