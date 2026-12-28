@@ -1,8 +1,5 @@
 # Progress
 
-Planning complete. Implementation has not started.
-Next session — milestone 1. No APK, CI run or physical pass recorded.
-
 Append one short entry per stage with version, change, checks and next
 physical test. At the following session record the player's results.
 

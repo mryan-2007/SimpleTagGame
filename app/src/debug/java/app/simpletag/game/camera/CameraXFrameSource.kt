@@ -48,6 +48,7 @@ class CameraXFrameSource(private val owner: ComponentActivity) : FrameSource {
     private var zoom = 1
 
     private data class Geometry(val sensorToView: Matrix, val bounds: Bounds, val zoom: Int)
+    @Volatile private var samplingEpoch = Any()
     @Volatile private var geometry: Geometry? = null
     @Volatile private var sample: Pair<Geometry, AimSample>? = null
     override val latestSample: AimSample?
@@ -127,8 +128,9 @@ class CameraXFrameSource(private val owner: ComponentActivity) : FrameSource {
         val provider = provider ?: return
         if (callback == null) return
         val display = view.display ?: return
-        val viewport = view.getViewPort(display.rotation) ?: return
-        rotation = display.rotation
+        val targetRotation = display.rotation
+        val viewport = view.getViewPort(targetRotation) ?: return
+        rotation = targetRotation
         unbind()
         callback?.invoke(CameraStatus.Starting)
         handler.postDelayed(timeout, 6_000)
@@ -142,18 +144,19 @@ class CameraXFrameSource(private val owner: ComponentActivity) : FrameSource {
                     ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))
                 .build()
             val previewUseCase = Preview.Builder().setResolutionSelector(resolution)
-                .setTargetRotation(rotation).setPreviewStabilizationEnabled(usingStabilization).build()
+                .setTargetRotation(targetRotation).setPreviewStabilizationEnabled(usingStabilization).build()
             val analysisUseCase = ImageAnalysis.Builder().setResolutionSelector(resolution)
-                .setTargetRotation(rotation).setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
+                .setTargetRotation(targetRotation).setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
             preview = previewUseCase
             analysis = analysisUseCase
+            val epoch = samplingEpoch
             var lastFrame = Long.MIN_VALUE
             analysisUseCase.setAnalyzer(worker) { image ->
                 try {
                     val timestamp = image.imageInfo.timestamp
                     if (lastFrame == Long.MIN_VALUE || timestamp - lastFrame >= 66_666_666L) {
                         lastFrame = timestamp
-                        readSample(image)
+                        if (samplingEpoch === epoch) readSample(image, epoch)
                     }
                 } finally {
                     image.close()
@@ -228,7 +231,7 @@ class CameraXFrameSource(private val owner: ComponentActivity) : FrameSource {
         }, main)
     }
 
-    private fun readSample(image: ImageProxy) {
+    private fun readSample(image: ImageProxy, epoch: Any) {
         val frameGeometry = geometry ?: return
         val viewToSensor = Matrix()
         if (!frameGeometry.sensorToView.invert(viewToSensor)) return
@@ -258,7 +261,7 @@ class CameraXFrameSource(private val owner: ComponentActivity) : FrameSource {
                 colors[i * 3 + channel] = plane.buffer.get(offset).toInt() and 255
             }
         }
-        if (geometry === frameGeometry) {
+        if (samplingEpoch === epoch && geometry === frameGeometry) {
             sample = frameGeometry to AimSample(image.imageInfo.timestamp, center.x.toInt(), center.y.toInt(), colors)
         }
     }
@@ -275,6 +278,7 @@ class CameraXFrameSource(private val owner: ComponentActivity) : FrameSource {
         camera = null
         bound?.cameraInfo?.torchState?.removeObservers(owner)
         bound?.cameraInfo?.cameraState?.removeObservers(owner)
+        samplingEpoch = Any()
         geometry = null
         sample = null
         analysis?.clearAnalyzer()

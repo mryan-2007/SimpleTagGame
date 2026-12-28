@@ -1,7 +1,7 @@
 # Bugs
 
-No device reports yet. For each issue record version, phone, Android version,
-steps, expected and observed behavior, test evidence and resolution.
+For each issue record version, phone, Android version, steps, expected and
+observed behavior, test evidence and resolution.
 
 Milestone 1 intake: “First stage. Do not start later stages.” No regression
 or physical result was reported. Installation and menu checks on a real
@@ -32,3 +32,5 @@ visible while the landscape keyboard is open.
 - Host transform testing caught an exact centered pixel falling one column short
   due to floating-point rounding on a wide viewport. Sampling now compensates
   for the matrix rounding at pixel edges and has a regression test.
+- CI run 52229844769 rejected the mutable rotation field passed to CameraX.
+  Both use cases now receive the current display rotation directly.
