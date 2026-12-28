@@ -1,0 +1,12 @@
+Milestone 6 • v0.6.0 • Audio, vibration and finish
+Set VERSION to 0.6.0. Implement Round 8 plus every feedback decision from
+5–7. Use locally bundled, original AI-generated and freely licensed effects
+and voice clips as specified. Check rights and record source, license,
+attribution and generation provenance in an asset manifest. Use no music.
+If generation is unavailable complete the audio engine and all available
+assets, then report precisely which clips require supply. Never fabricate
+provenance, embed empty sounds or claim completion with missing assets.
+Use a low-latency sound pool, separate voice playback as needed, fixed
+haptics and one persistent master volume. Test local-only firing,
+confirmed event ordering, no duplicate audio, mute, lifecycle and no
+network-dependent media. Verify UI against the full Round 7 layout.

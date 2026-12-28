@@ -1,0 +1,62 @@
+name: SimpleTag Android
+'on':
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.13'
+      - name: Configure version and build type
+        run: |
+          set -euo pipefail
+          v=$(cat VERSION)
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          kind=debug
+          if [[ "$v" != 0.* ]]; then kind=release; fi
+          echo "ST_VERSION=$v" >> "$GITHUB_ENV"
+          echo "ST_KIND=$kind" >> "$GITHUB_ENV"
+          echo "ST_CODE=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+      - name: Install pinned Android SDK packages
+        run: sdkmanager "platforms;android-36" "ndk;28.2.13676358" "cmake;3.22.1"
+      - name: Compile, test, lint and assemble
+        run: |
+          set -euo pipefail
+          gradle --stacktrace :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+          if [[ "$ST_KIND" == release ]]; then
+            gradle --stacktrace :app:lintRelease :app:assembleRelease
+          fi
+          bash tools/ci-stage.sh
+      - name: Allow emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run device tests and launch the packaged build
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: bash tools/ci-device.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SimpleTag-${{ github.sha }}
+          path: delivery/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0

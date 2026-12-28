@@ -1,0 +1,10 @@
+Milestone 2 • v0.2.0 • Camera and HUD
+Set VERSION to 0.2.0. Implement the landscape 720p CameraX pipeline,
+runtime camera permission and recovery, flashlight, stabilization capability
+checks, instant 1×/2×/3× cycling, and the Round 7C–D HUD precisely.
+Use a reachable debug-only preview via the host setup while matches are
+unfinished. Keep it out of the final build. Implement the movable, resizable
+controls, opacity, reticle choice, display brightness/contrast and saved
+configuration. Keep the reticle at true center including insets. Validate
+screen-to-sample coordinate transforms at rotations, aspect ratios, and
+zooms in deterministic tests. Use a fake frame source in camera-less CI.

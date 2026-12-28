@@ -1,0 +1,216 @@
+package app.simpletag.game
+
+import android.app.Activity
+import android.content.Context
+import android.media.AudioManager
+import android.os.Build
+import android.os.Bundle
+import android.view.HapticFeedbackConstants
+import android.view.View
+import android.view.WindowInsets
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.SeekBar
+import android.widget.Switch
+import android.widget.TextView
+import app.simpletag.game.nativecheck.NativeBridge
+import app.simpletag.game.navigation.EntryValidation
+import app.simpletag.game.preferences.LocalSettings
+
+class MainActivity : Activity() {
+    private enum class Screen { LOGO, HOME, ENTRY, SETTINGS, LOBBY }
+
+    private lateinit var container: FrameLayout
+    private lateinit var settings: LocalSettings
+    private var screen = Screen.LOGO
+    private var joining = false
+    private var nickname = ""
+    private var roomCode = ""
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        check(NativeBridge.selfCheck(0x1234) == 0x4173) { "SimpleTag JNI verification failed" }
+        settings = LocalSettings(this)
+        setContentView(R.layout.activity_main)
+        container = findViewById(R.id.screen)
+        applyInsets()
+
+        if (savedInstanceState != null) {
+            joining = savedInstanceState.getBoolean("joining")
+            nickname = savedInstanceState.getString("nickname").orEmpty()
+            roomCode = savedInstanceState.getString("roomCode").orEmpty()
+            val restored = savedInstanceState.getString("screen")?.let(Screen::valueOf)
+            show(if (restored == null || restored == Screen.LOGO) Screen.HOME else restored)
+        } else {
+            show(Screen.LOGO)
+        }
+    }
+
+    private fun applyInsets() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.setDecorFitsSystemWindows(false)
+            container.setOnApplyWindowInsetsListener { view, insets ->
+                val safe = insets.getInsets(
+                    WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime()
+                )
+                view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+                insets
+            }
+        }
+    }
+
+    private fun show(destination: Screen) {
+        screen = destination
+        container.removeAllViews()
+        val layout = when (screen) {
+            Screen.LOGO -> R.layout.screen_logo
+            Screen.HOME -> R.layout.screen_home
+            Screen.ENTRY -> R.layout.screen_entry
+            Screen.SETTINGS -> R.layout.screen_settings
+            Screen.LOBBY -> R.layout.screen_lobby
+        }
+        val content = layoutInflater.inflate(layout, container, false)
+        container.addView(content)
+
+        when (screen) {
+            Screen.LOGO -> content.animate().alpha(0f).setStartDelay(400).setDuration(170)
+                .withEndAction { if (screen == Screen.LOGO && !isFinishing && !isDestroyed) show(Screen.HOME) }
+                .start()
+            Screen.HOME -> {
+                action(R.id.host_game) { openEntry(join = false) }
+                action(R.id.join_game) { openEntry(join = true) }
+                action(R.id.settings) { show(Screen.SETTINGS) }
+            }
+            Screen.ENTRY -> bindEntry()
+            Screen.SETTINGS -> bindSettings()
+            Screen.LOBBY -> bindLobby()
+        }
+        if (screen != Screen.LOGO && screen != Screen.HOME) {
+            action(R.id.back) { goBack() }
+        }
+    }
+
+    private fun openEntry(join: Boolean) {
+        joining = join
+        nickname = ""
+        roomCode = ""
+        show(Screen.ENTRY)
+    }
+
+    private fun bindEntry() {
+        findViewById<TextView>(R.id.title).setText(if (joining) R.string.join_game else R.string.host_game)
+        val name = findViewById<EditText>(R.id.nickname)
+        val code = findViewById<EditText>(R.id.room_code)
+        name.setText(nickname)
+        code.setText(roomCode)
+        code.visibility = if (joining) View.VISIBLE else View.GONE
+        if (!joining) name.imeOptions = EditorInfo.IME_ACTION_DONE
+        val doneInput = if (joining) code else name
+        doneInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                findViewById<View>(R.id.open_lobby).performClick()
+            } else {
+                false
+            }
+        }
+        action(R.id.open_lobby) {
+            val validName = EntryValidation.nickname(name.text.toString())
+            val validCode = if (joining) EntryValidation.roomCode(code.text.toString()) else ""
+            name.error = if (validName == null) getString(R.string.invalid_nickname) else null
+            code.error = if (validCode == null) getString(R.string.invalid_room_code) else null
+            when {
+                validName == null -> name.requestFocus()
+                validCode == null -> code.requestFocus()
+                else -> {
+                    nickname = validName
+                    roomCode = validCode
+                    hideKeyboard()
+                    show(Screen.LOBBY)
+                }
+            }
+        }
+    }
+
+    private fun bindLobby() {
+        findViewById<TextView>(R.id.title).setText(if (joining) R.string.join_lobby else R.string.host_lobby)
+        findViewById<TextView>(R.id.player_name).text = nickname
+        if (joining) {
+            findViewById<TextView>(R.id.entered_code).apply {
+                text = getString(R.string.entered_code, roomCode)
+                visibility = View.VISIBLE
+            }
+            findViewById<View>(R.id.host_controls).visibility = View.GONE
+            findViewById<View>(R.id.change_team).visibility = View.GONE
+        }
+    }
+
+    private fun bindSettings() {
+        val volume = findViewById<SeekBar>(R.id.volume)
+        val value = findViewById<TextView>(R.id.volume_value)
+        volume.progress = settings.volume
+        value.text = getString(R.string.volume_percent, volume.progress)
+        volume.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
+                value.text = getString(R.string.volume_percent, progress)
+                if (fromUser) settings.volume = progress
+            }
+
+            override fun onStartTrackingTouch(bar: SeekBar) = Unit
+            override fun onStopTrackingTouch(bar: SeekBar) = Unit
+        })
+        findViewById<Switch>(R.id.haptics).apply {
+            isChecked = settings.haptics
+            setOnCheckedChangeListener { button, checked ->
+                settings.haptics = checked
+                if (checked) button.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+            }
+        }
+    }
+
+    private fun action(id: Int, navigate: () -> Unit) {
+        findViewById<View>(id).setOnClickListener { button ->
+            if (screen != Screen.LOBBY && settings.volume > 0) {
+                getSystemService(AudioManager::class.java)
+                    .playSoundEffect(AudioManager.FX_KEY_CLICK, settings.volume / 100f)
+            }
+            if (settings.haptics) button.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+            navigate()
+        }
+    }
+
+    private fun hideKeyboard() {
+        val keyboard = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        keyboard.hideSoftInputFromWindow(container.windowToken, 0)
+    }
+
+    @Deprecated("The manifest opts into legacy Back dispatch for this Activity.")
+    override fun onBackPressed() = goBack()
+
+    private fun goBack() {
+        when (screen) {
+            Screen.LOGO, Screen.HOME -> finish()
+            Screen.ENTRY, Screen.SETTINGS -> {
+                hideKeyboard()
+                nickname = ""
+                roomCode = ""
+                show(Screen.HOME)
+            }
+            Screen.LOBBY -> show(Screen.ENTRY)
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("screen", screen.name)
+        outState.putBoolean("joining", joining)
+        if (screen == Screen.ENTRY) {
+            outState.putString("nickname", findViewById<EditText>(R.id.nickname).text.toString())
+            outState.putString("roomCode", findViewById<EditText>(R.id.room_code).text.toString())
+        } else {
+            outState.putString("nickname", nickname)
+            outState.putString("roomCode", roomCode)
+        }
+    }
+}

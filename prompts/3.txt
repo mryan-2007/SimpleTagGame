@@ -1,0 +1,10 @@
+Milestone 3 • v0.3.0 • Same-Wi-Fi room
+Set VERSION to 0.3.0. Embed a lifecycle-bound WebSocket host and client.
+Implement local room discovery by code, collisions, approvals, nickname
+handling, two-column lobby, host-only controls, team switches, locking,
+kicking and manual ready. Show pending registration honestly. Preserve the
+Start gate. Implement verified host handoff and unplanned host loss. Route
+minimize and system picker events separately. Handle discovery unavailable,
+isolated networks and denied permissions with actionable messages. Use
+two to four real loopback clients in automated tests. Cover duplicate names,
+wrong room, capacity, unauthorized host commands and handoff failure.

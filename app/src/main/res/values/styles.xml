@@ -1,0 +1,42 @@
+<resources>
+    <color name="tag_black">#000000</color>
+    <color name="tag_white">#FFFFFF</color>
+    <color name="tag_red">#FF464F</color>
+    <color name="tag_surface">#141414</color>
+    <color name="tag_muted">#BDBDBD</color>
+
+    <style name="Theme.SimpleTag" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">@color/tag_red</item>
+        <item name="android:windowBackground">@color/tag_black</item>
+        <item name="android:statusBarColor">@color/tag_black</item>
+        <item name="android:navigationBarColor">@color/tag_black</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:soundEffectsEnabled">false</item>
+    </style>
+
+    <style name="TagHeading">
+        <item name="android:fontFamily">sans-serif-condensed</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/tag_white</item>
+        <item name="android:textSize">30sp</item>
+        <item name="android:accessibilityHeading">true</item>
+    </style>
+
+    <style name="TagBody">
+        <item name="android:textColor">@color/tag_muted</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+
+    <style name="TagButton" parent="android:style/Widget.Material.Button">
+        <item name="android:background">@drawable/tag_button</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:paddingHorizontal">16dp</item>
+        <item name="android:paddingVertical">8dp</item>
+        <item name="android:textColor">@drawable/tag_button_text</item>
+        <item name="android:fontFamily">sans-serif-condensed</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+</resources>

@@ -1,0 +1,11 @@
+Milestone 4 • v0.4.0 • Native recognition
+Set VERSION to 0.4.0. Integrate OpenCV through C++ and JNI now. Implement
+host registration for camera and system photo picker, adjustable crops,
+one method per player, 1–5 samples, thumbnails, extracted colors, room-only
+profiles, ambiguity rejection and synchronized readiness. Build the
+timestamped reticle matcher described in ARCHITECTURE.md. Cover single-color
+patches with minor stripes, circular red hue, patterned clothing, partial
+occlusion, false matches, lighting changes and expired frames. Run native
+instrumentation tests on synthetic fixtures. Demonstrate top-center names
+in the existing debug preview with two phones. No AI or map. Diagnose
+ambiguous backgrounds frankly. Keep raw images local.

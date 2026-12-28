@@ -1,0 +1,5 @@
+Repair the current milestone only. Read the player's report. Reproduce
+the problem or isolate it with the smallest reliable regression test.
+Inspect the relevant CI or device evidence. Preserve the current version
+and add a focused test. Fix the root cause, update BUGS.md and explain
+what the player should retest. Do not move to a new milestone.

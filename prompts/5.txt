@@ -1,0 +1,11 @@
+Milestone 5 • v0.5.0 • Complete playable Team Elimination
+Set VERSION to 0.5.0. Connect lobby, camera, matching, HUD and authoritative
+match rules. Implement every fixed number in rounds 5–6, friendly fire,
+single-tap shot IDs, immediate local input feedback and host-confirmed hits.
+Never make shots wait for the next 15 Hz identification pass. Wire pause,
+elimination, kill feed, private HP, pause-menu scoreboard, victory,
+disconnect recovery, deliberate transfer, and rematch without history.
+Remove temporary debug preview entry. Use deterministic fake-clock and
+network tests for misses, ammo, duplicate and stale claims, 274/275 ms,
+1999/2000 ms, death, a final-shot race, team kill and mid-round joins.
+No respawns, shields, player stats or additional game modes.

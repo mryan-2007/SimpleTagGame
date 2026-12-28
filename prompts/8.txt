@@ -1,0 +1,11 @@
+Milestone 8 • v1.0.0 • Optimized release
+Review PROGRESS.md and open issues against all ten rounds. Address
+outstanding reproducible problems, especially four-phone play and native
+loading. Set VERSION to 1.0.0. Build a universal optimized release with
+R8, resource shrinking, correct JNI keep rules and all required licenses.
+Ensure CI runs full debug tests plus release lint, verification and release
+launch. Remove debug-only surfaces, excessive logs and sample data.
+Check both signing tracks and explain separate install IDs. Document the
+LAN setup, registration, controls, privacy, limits and upgrade procedure
+in README. Deliver the verified local release for final physical testing.
+Do not publish or tag publicly. List any remaining unverified items.

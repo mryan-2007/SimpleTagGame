@@ -1,0 +1,49 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:focusableInTouchMode="true"
+        android:orientation="vertical"
+        android:padding="24dp">
+        <TextView
+            android:id="@+id/title"
+            style="@style/TagHeading"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+        <EditText
+            android:id="@+id/nickname"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:hint="@string/nickname"
+            android:inputType="textPersonName"
+            android:imeOptions="actionNext"
+            android:importantForAutofill="no" />
+        <EditText
+            android:id="@+id/room_code"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:hint="@string/room_code"
+            android:inputType="textCapCharacters"
+            android:imeOptions="actionDone"
+            android:importantForAutofill="no" />
+        <Button
+            android:id="@+id/open_lobby"
+            style="@style/TagButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/continue_to_lobby" />
+        <Button
+            android:id="@+id/back"
+            style="@style/TagButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/back" />
+    </LinearLayout>
+</ScrollView>

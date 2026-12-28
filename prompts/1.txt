@@ -1,0 +1,13 @@
+Milestone 1 • v0.1.0 • Installable foundation
+Build the Android project in this checkout. Keep the supplied workflow,
+docs and tools. Follow the exact README CI contract. Use Kotlin, XML Views,
+a custom Canvas component, a verified Gradle wrapper matching CI and a small
+NDK/CMake library libsimpletag.so with a JNI self-check. No Gradle build on
+Termux. If necessary have CI generate and checksum the wrapper using its
+installed Gradle and retrieve only these generated files from that run.
+Implement the SimpleTag logo transition, black/white/red landscape home,
+nickname, join code validation, settings with local persistence, and back
+navigation. Host and Join should lead to the local lobby layout. Make
+unfinished network actions clearly unavailable until stage 3. Include real
+JVM validation tests and an instrumentation test that cold-starts
+MainActivity, asserts all three home actions, navigates and checks JNI.

@@ -1,0 +1,10 @@
+Milestone 7 • v0.7.0 • Performance and edge cases
+Set VERSION to 0.7.0. Implement Round 9 across host and client. Offer
+supported 30/60 FPS modes, adaptive and 15 Hz analysis, thermal warnings,
+presets and advanced controls. Profile with bounded debug logs and tests
+only. Measure input to frame, recognition and confirmation separately.
+Test memory retention on room exit, repeated zoom, 5 samples × 4 players,
+minimize, picker return, camera failures, network loss and reconnect.
+Retain audio and display alignment on budget hardware. Record real phone
+measurements separately from emulator data. Keep the 1 GB ceiling visible
+as an unverified device target until measured. Never add an overlay.

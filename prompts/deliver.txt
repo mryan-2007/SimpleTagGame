@@ -1,0 +1,19 @@
+Work only on this requested SimpleTag milestone or repair. Read AGENTS.md,
+PROJECT_SPEC.md, README.md and PROGRESS.md. Use the relevant architecture
+and physical checks. Record the supplied device feedback accurately. Stop
+progression and address a reported blocking regression before new work.
+Implement working code, wire it to reachable UI, add positive and negative
+tests and update the progress log. Avoid placeholders and broad rewrites.
+Check Bash syntax, git diff --check, and any affordable host tests available.
+Verify origin is the user's SimpleTagGame repo, review the staged filenames
+and diff, then commit project changes and push HEAD to main without force.
+For milestone 1 include the supplied kit files and hidden workflow.
+CI does the Android build. When the milestone is implemented, run
+bash tools/fetch-apk.sh from Termux and allow it to finish (up to 65 min).
+It watches this commit and saves only a successful artifact. On CI failure
+inspect gh run view RUN_ID --log-failed. Fix the root cause, test, push
+and repeat until successful or genuinely blocked. Do not downgrade checks.
+Recover a delivery-only failure by retrying the helper before rebuilding.
+Return the verified phone path, commit, run URL, checks and short device
+playtest. If blocked state the precise missing access or dependency.
+End at the physical test. Never start another milestone automatically.
