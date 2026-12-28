@@ -19,3 +19,16 @@ Run 52224980962 hit an intermittent emulator window focus timeout in
 Espresso. CI now explicitly wakes and unlocks the emulator before tests
 and reports window focus on failure. Entry fields keep the app form
 visible while the landscape keyboard is open.
+
+## Milestone 2 intake
+
+- The player wants fullscreen without the battery and notification strip or
+  Android back, home and recents strip. Both bars now use immersive mode.
+  Real-device confirmation is pending, including after returning from Settings.
+- The player thought menu-button vibration felt light and expects stronger
+  vibration in gameplay. Menus retain the existing subtle system haptic.
+  Taking damage and elimination still need their gameplay triggers and physical
+  feedback checks. The report did not include the device model or Android version.
+- Host transform testing caught an exact centered pixel falling one column short
+  due to floating-point rounding on a wide viewport. Sampling now compensates
+  for the matrix rounding at pixel edges and has a regression test.

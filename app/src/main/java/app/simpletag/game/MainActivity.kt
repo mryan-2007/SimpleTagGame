@@ -17,6 +17,7 @@ import android.widget.Switch
 import android.widget.TextView
 import app.simpletag.game.nativecheck.NativeBridge
 import app.simpletag.game.navigation.EntryValidation
+import app.simpletag.game.navigation.enterImmersiveMode
 import app.simpletag.game.preferences.LocalSettings
 
 class MainActivity : Activity() {
@@ -35,6 +36,7 @@ class MainActivity : Activity() {
         settings = LocalSettings(this)
         setContentView(R.layout.activity_main)
         container = findViewById(R.id.screen)
+        enterImmersiveMode()
         applyInsets()
 
         if (savedInstanceState != null) {
@@ -48,14 +50,28 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) enterImmersiveMode()
+    }
+
+    @Suppress("DEPRECATION")
     private fun applyInsets() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.setDecorFitsSystemWindows(false)
             container.setOnApplyWindowInsetsListener { view, insets ->
-                val safe = insets.getInsets(
-                    WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime()
-                )
+                val safe = insets.getInsets(WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
                 view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+                insets
+            }
+        } else {
+            container.setOnApplyWindowInsetsListener { view, insets ->
+                val cutout = insets.displayCutout
+                val keyboard = (insets.systemWindowInsetBottom - insets.stableInsetBottom)
+                    .coerceAtLeast(0)
+                view.setPadding(
+                    cutout?.safeInsetLeft ?: 0, cutout?.safeInsetTop ?: 0,
+                    cutout?.safeInsetRight ?: 0, maxOf(cutout?.safeInsetBottom ?: 0, keyboard)
+                )
                 insets
             }
         }
@@ -143,6 +159,8 @@ class MainActivity : Activity() {
             }
             findViewById<View>(R.id.host_controls).visibility = View.GONE
             findViewById<View>(R.id.change_team).visibility = View.GONE
+        } else {
+            bindHostCameraPreview(nickname)
         }
     }
 

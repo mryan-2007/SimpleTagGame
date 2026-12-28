@@ -23,3 +23,26 @@ Download/SimpleTag/SimpleTag-v0.1.0.apk after the delivery fix in BUGS.md.
 
 Physical testing is pending. Follow TESTING.md step 1 and exercise both
 local lobby paths. No physical test result was supplied.
+
+## Milestone 2 · 0.2.0
+
+Host Game → Continue → Camera preview opens the debug camera and HUD.
+CameraX requests rear 1280×720 preview and YUV analysis in a shared viewport,
+with resolution fallback, permission recovery, torch capability and supported
+preview stabilization. The HUD has instant 1×/2×/3× zoom, a centered reticle,
+preview ammunition and reload timing, a pause menu, and saved control positions,
+sizes, opacity, reticle and camera display adjustments. System bars are hidden
+throughout the app. The debug preview has no release entry or activity.
+
+The player described milestone 1 as in place, reported light menu vibration,
+expects stronger gameplay vibration, and requested fullscreen without the
+status and navigation strips. The report did not give a phone model, Android
+version or detailed checkpoint results. Damage and elimination feedback need
+a real match and are outside this camera preview.
+
+All 11 Termux JVM tests passed, including transforms and preview timing. Bash
+syntax, Android XML and whitespace checks passed. GitHub builds and lints the
+APK and runs device tests with a synthetic frame source for the camera HUD.
+The Redmi A5 checkpoint still needs real-device confirmation of camera alignment
+at both landscape rotations and all zooms, permission recovery, torch, immersive
+display and saved HUD settings. No physical camera test has passed yet.

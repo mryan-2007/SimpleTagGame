@@ -1,9 +1,11 @@
 package app.simpletag.game
 
 import android.content.res.Configuration
+import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import android.view.View
+import android.view.WindowInsets
 import android.widget.Switch
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
@@ -23,6 +25,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.simpletag.game.nativecheck.NativeBridge
 import org.hamcrest.Matchers.not
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -37,6 +40,11 @@ class MainActivityTest {
             Log.i("SimpleTagTest", "Cold launch reached home")
             scenario.onActivity {
                 assertEquals(Configuration.ORIENTATION_LANDSCAPE, it.resources.configuration.orientation)
+                if (Build.VERSION.SDK_INT >= 30) {
+                    val insets = it.window.decorView.rootWindowInsets
+                    assertFalse(insets.isVisible(WindowInsets.Type.statusBars()))
+                    assertFalse(insets.isVisible(WindowInsets.Type.navigationBars()))
+                }
                 assertEquals(0x4173, NativeBridge.selfCheck(0x1234))
                 assertEquals(0x5347, NativeBridge.selfCheck(0))
             }
@@ -87,16 +95,16 @@ class MainActivityTest {
             onView(withId(R.id.settings)).check(matches(isDisplayed()))
         }
     }
+}
 
-    private fun awaitHome(scenario: ActivityScenario<MainActivity>) {
-        val deadline = SystemClock.uptimeMillis() + 5_000
-        var ready = false
-        while (!ready && SystemClock.uptimeMillis() < deadline) {
-            scenario.onActivity { activity ->
-                ready = activity.hasWindowFocus() && activity.findViewById<View>(R.id.host_game) != null
-            }
-            if (!ready) SystemClock.sleep(50)
+internal fun awaitHome(scenario: ActivityScenario<MainActivity>) {
+    val deadline = SystemClock.uptimeMillis() + 5_000
+    var ready = false
+    while (!ready && SystemClock.uptimeMillis() < deadline) {
+        scenario.onActivity { activity ->
+            ready = activity.hasWindowFocus() && activity.findViewById<View>(R.id.host_game) != null
         }
-        assertTrue("The home screen should appear and gain focus after the logo", ready)
+        if (!ready) SystemClock.sleep(50)
     }
+    assertTrue("The home screen should appear and gain focus after the logo", ready)
 }

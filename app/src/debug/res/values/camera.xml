@@ -1,0 +1,41 @@
+<resources>
+    <item type="id" name="camera_preview" />
+    <item type="id" name="hud_menu" />
+    <item type="id" name="hud_scope" />
+    <item type="id" name="hud_torch" />
+    <item type="id" name="hud_reload" />
+    <item type="id" name="hud_fire" />
+    <item type="id" name="preview_status" />
+    <string name="camera_preview">Camera preview</string>
+    <string name="camera_permission">Allow camera access to open the preview.</string>
+    <string name="allow_camera">Allow camera</string>
+    <string name="camera_settings">App permissions</string>
+    <string name="camera_starting">Opening camera…</string>
+    <string name="camera_failed">Camera unavailable. Close other camera apps and try again.</string>
+    <string name="retry_camera">Retry camera</string>
+    <string name="torch_unavailable">Flashlight unavailable</string>
+    <string name="hud_menu">Pause menu</string>
+    <string name="hud_scope">Scope %1$d×</string>
+    <string name="hud_torch">Flashlight</string>
+    <string name="hud_reload">Reload</string>
+    <string name="hud_fire">Fire</string>
+    <string name="hud_resume">Resume</string>
+    <string name="hud_scoreboard">Scoreboard</string>
+    <string name="hud_preview_scoreboard">%1$s\n100/100 HP</string>
+    <string name="hud_exit">Back to host lobby</string>
+    <string name="hud_controls">Edit controls</string>
+    <string name="hud_control_help">Drag a control to move it. Tap it to select its size.</string>
+    <string name="hud_done">Done</string>
+    <string name="hud_reset">Reset controls</string>
+    <string name="hud_size">Button size</string>
+    <string name="hud_opacity">Button opacity</string>
+    <string name="hud_brightness">Camera brightness</string>
+    <string name="hud_contrast">Camera contrast</string>
+    <string name="hud_reticle">Reticle</string>
+    <string-array name="hud_reticles">
+        <item>Plus</item>
+        <item>Dot</item>
+        <item>Three-line</item>
+        <item>Circled dot</item>
+    </string-array>
+</resources>
