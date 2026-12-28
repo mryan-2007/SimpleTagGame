@@ -57,3 +57,7 @@ fool the matcher. Use distinctive samples and avoid matching backgrounds.
 Low light, distance, changing white balance or an obscured center can cause
 misses. Check both phones for preview timestamp alignment at all zooms.
 No real-world accuracy or range has been established.
+
+Run 52237203407 stopped at lint because the legacy Back override skipped
+ComponentActivity dispatch. MainActivity now registers a lifecycle callback
+like the preview. The existing navigation tests exercise Back.

@@ -1,6 +1,7 @@
 package app.simpletag.game
 
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import app.simpletag.game.vision.PreviewSession
@@ -72,6 +73,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() = goBack()
+        })
         check(NativeBridge.selfCheck(0x1234) == 0x4173) { "SimpleTag JNI verification failed" }
         settings = LocalSettings(this)
         setContentView(R.layout.activity_main)
@@ -272,9 +276,6 @@ class MainActivity : ComponentActivity() {
         val keyboard = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
         keyboard.hideSoftInputFromWindow(container.windowToken, 0)
     }
-
-    @Deprecated("The manifest opts into legacy Back dispatch for this Activity.")
-    override fun onBackPressed() = goBack()
 
     private fun goBack() {
         when (screen) {
