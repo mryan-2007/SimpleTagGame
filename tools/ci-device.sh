@@ -4,8 +4,10 @@ set -euo pipefail
 adb shell svc power stayon true
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
+# The first-use Android fullscreen tutorial can take focus from Espresso.
+adb shell settings put secure immersive_mode_confirmations confirmed
 if ! gradle --stacktrace :app:connectedDebugAndroidTest; then
-  adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp|mShowingLockscreen' || true
+  adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp|mShowingLockscreen|ImmersiveModeConfirmation' || true
   adb logcat -d -s SimpleTagTest || true
   exit 1
 fi

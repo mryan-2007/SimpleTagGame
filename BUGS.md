@@ -37,3 +37,6 @@ visible while the landscape keyboard is open.
 - CI run 52230215990 found a preview startup crash when immersive mode accessed
   the window before its content was installed. The preview now installs its
   content before enabling immersive mode.
+- CI run 52230800271 timed out waiting for focus after entering immersive mode.
+  CI now acknowledges Android’s first-use fullscreen tutorial on the emulator
+  before instrumentation. The fullscreen and UI assertions still run.
