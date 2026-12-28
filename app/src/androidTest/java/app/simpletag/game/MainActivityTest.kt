@@ -2,6 +2,7 @@ package app.simpletag.game
 
 import android.content.res.Configuration
 import android.os.SystemClock
+import android.util.Log
 import android.view.View
 import android.widget.Switch
 import androidx.test.core.app.ActivityScenario
@@ -33,6 +34,7 @@ class MainActivityTest {
         var vibrationBefore = false
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             awaitHome(scenario)
+            Log.i("SimpleTagTest", "Cold launch reached home")
             scenario.onActivity {
                 assertEquals(Configuration.ORIENTATION_LANDSCAPE, it.resources.configuration.orientation)
                 assertEquals(0x4173, NativeBridge.selfCheck(0x1234))
@@ -55,6 +57,7 @@ class MainActivityTest {
             onView(withId(R.id.nickname)).check(matches(withText("Red Fox")))
             pressBack()
 
+            Log.i("SimpleTagTest", "Host flow completed")
             onView(withId(R.id.join_game)).perform(click())
             onView(withId(R.id.nickname)).perform(replaceText("Blue"), closeSoftKeyboard())
             onView(withId(R.id.room_code)).perform(replaceText("A-12"), closeSoftKeyboard())
@@ -68,6 +71,7 @@ class MainActivityTest {
             pressBack()
 
             onView(withId(R.id.settings)).perform(click())
+            Log.i("SimpleTagTest", "Join flow completed")
             scenario.onActivity { vibrationBefore = it.findViewById<Switch>(R.id.haptics).isChecked }
             onView(withId(R.id.haptics)).perform(scrollTo(), click())
         }
@@ -75,6 +79,7 @@ class MainActivityTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             awaitHome(scenario)
             onView(withId(R.id.settings)).perform(click())
+            Log.i("SimpleTagTest", "Relaunch reached settings")
             val savedSetting = if (vibrationBefore) not(isChecked()) else isChecked()
             onView(withId(R.id.haptics)).check(matches(savedSetting))
             onView(withId(R.id.haptics)).perform(scrollTo(), click())
@@ -87,9 +92,11 @@ class MainActivityTest {
         val deadline = SystemClock.uptimeMillis() + 5_000
         var ready = false
         while (!ready && SystemClock.uptimeMillis() < deadline) {
-            scenario.onActivity { ready = it.findViewById<View>(R.id.host_game) != null }
+            scenario.onActivity { activity ->
+                ready = activity.hasWindowFocus() && activity.findViewById<View>(R.id.host_game) != null
+            }
             if (!ready) SystemClock.sleep(50)
         }
-        assertTrue("The home screen should appear after the logo", ready)
+        assertTrue("The home screen should appear and gain focus after the logo", ready)
     }
 }

@@ -1,6 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
-gradle --stacktrace :app:connectedDebugAndroidTest
+# Ensure instrumentation starts on an awake, unlocked emulator.
+adb shell svc power stayon true
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard
+if ! gradle --stacktrace :app:connectedDebugAndroidTest; then
+  adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp|mShowingLockscreen' || true
+  adb logcat -d -s SimpleTagTest || true
+  exit 1
+fi
 id=app.simpletag.game
 if [[ "$ST_KIND" == debug ]]; then id+=.dev; fi
 adb install -r "delivery/SimpleTag-v$ST_VERSION.apk"

@@ -14,3 +14,8 @@ Run 52224152738 passed CI. Termux delivery initially failed because
 apksigner consumed the single-line password file twice. The helper now
 passes the PKCS12 store password once so apksigner can reuse it for the
 key. Retrying the same run signed and verified the downloaded APK.
+
+Run 52224980962 hit an intermittent emulator window focus timeout in
+Espresso. CI now explicitly wakes and unlocks the emulator before tests
+and reports window focus on failure. Entry fields keep the app form
+visible while the landscape keyboard is open.

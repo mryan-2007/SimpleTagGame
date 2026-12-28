@@ -106,7 +106,7 @@ class MainActivity : Activity() {
         name.setText(nickname)
         code.setText(roomCode)
         code.visibility = if (joining) View.VISIBLE else View.GONE
-        if (!joining) name.imeOptions = EditorInfo.IME_ACTION_DONE
+        if (!joining) name.imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
         val doneInput = if (joining) code else name
         doneInput.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_DONE) {

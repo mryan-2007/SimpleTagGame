@@ -20,7 +20,7 @@
             android:minHeight="48dp"
             android:hint="@string/nickname"
             android:inputType="textPersonName"
-            android:imeOptions="actionNext"
+            android:imeOptions="actionNext|flagNoExtractUi"
             android:importantForAutofill="no" />
         <EditText
             android:id="@+id/room_code"
@@ -29,7 +29,7 @@
             android:minHeight="48dp"
             android:hint="@string/room_code"
             android:inputType="textCapCharacters"
-            android:imeOptions="actionDone"
+            android:imeOptions="actionDone|flagNoExtractUi"
             android:importantForAutofill="no" />
         <Button
             android:id="@+id/open_lobby"
