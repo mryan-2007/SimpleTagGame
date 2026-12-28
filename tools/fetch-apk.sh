@@ -55,8 +55,9 @@ if [[ ! -d "$keys" ]]; then
   echo "Back up $keys securely outside this checkout."
 fi
 [[ -s "$keys/password" && -s "$keys/key.p12" ]] || die 'Restore the original signing files before retrying.'
+# PKCS12 uses the store password for the key. Pass the one-line file once.
 apksigner sign --ks "$keys/key.p12" --ks-type PKCS12 --ks-key-alias simpletag \
-  --ks-pass "file:$keys/password" --key-pass "file:$keys/password" \
+  --ks-pass "file:$keys/password" \
   --v4-signing-enabled false --out "$tmp/final.apk" "$name"
 apksigner verify --print-certs "$tmp/final.apk" > "$tmp/certs"
 cert=$(keytool -exportcert -alias simpletag -keystore "$keys/key.p12" -storepass:file "$keys/password" | sha256sum | cut -d' ' -f1)

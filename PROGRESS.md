@@ -13,8 +13,13 @@ nickname and room code validation, local lobby screens, persistent volume
 and vibration preferences, and JNI startup verification. LAN controls are
 disabled until stage 3.
 
-Added JVM validation tests and a debug emulator test for startup, home actions,
-entry errors, lobby navigation, settings persistence, and JNI. Local JUnit validation (4 tests), a Termux JVM JNI smoke test, Bash
-syntax, XML parsing, wrapper checksum, and diff checks passed. GitHub
-Android build and delivery results are pending. No physical test result was supplied. Next
-physical check is TESTING.md step 1, including both local lobby paths.
+Local checks passed for all four JVM validation cases, the Termux JVM JNI
+smoke test, Bash syntax, XML parsing, the wrapper checksum, and whitespace.
+
+GitHub run 52224152738 passed JVM tests, lint, universal APK assembly and
+verification, and the Android 35 x86_64 emulator test and packaged launch.
+The Termux helper signed and saved the verified artifact to
+Download/SimpleTag/SimpleTag-v0.1.0.apk after the delivery fix in BUGS.md.
+
+Physical testing is pending. Follow TESTING.md step 1 and exercise both
+local lobby paths. No physical test result was supplied.

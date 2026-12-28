@@ -9,3 +9,8 @@ phone remain pending.
 
 Initial CI run 52224029722 stopped before compilation because sdkmanager
 was outside PATH. The workflow now calls it from the runner's Android SDK.
+
+Run 52224152738 passed CI. Termux delivery initially failed because
+apksigner consumed the single-line password file twice. The helper now
+passes the PKCS12 store password once so apksigner can reuse it for the
+key. Retrying the same run signed and verified the downloaded APK.
