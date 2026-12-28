@@ -79,7 +79,7 @@ private fun patterned(f: FloatArray): Boolean {
 private fun similarity(a: FloatArray, b: FloatArray): Float {
     var overlap = 0f
     for (i in 0..26) overlap += minOf(a[i], b[i])
-    return overlap - .48f * (abs(a[27] - b[27]) + abs(a[28] - b[28]))
+    return overlap - .80f * (abs(a[27] - b[27]) + abs(a[28] - b[28]))
 }
 
 private fun score(method: Method, a: FloatArray, b: FloatArray, core: FloatArray): Float {

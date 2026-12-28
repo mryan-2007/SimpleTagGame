@@ -3,6 +3,7 @@ package app.simpletag.game
 import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.simpletag.game.vision.*
+import app.simpletag.game.vision.Target
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith

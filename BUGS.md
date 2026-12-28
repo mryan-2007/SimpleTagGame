@@ -61,3 +61,8 @@ No real-world accuracy or range has been established.
 Run 52237203407 stopped at lint because the legacy Back override skipped
 ComponentActivity dispatch. MainActivity now registers a lifecycle callback
 like the preview. The existing navigation tests exercise Back.
+
+Run 52237605680 passed assembly and lint but the fixture type resolved to
+Kotlin’s Target annotation. Imported the vision type explicitly. A host
+calculation also showed equal-color split panels could score above threshold
+against stripes. Increased the penalty for mismatched local transitions.
