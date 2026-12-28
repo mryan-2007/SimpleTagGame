@@ -39,6 +39,19 @@ class MainActivity : ComponentActivity() {
     private val lifetime = RoomLifetime()
     internal var registration: Registration? = null
     private var previewing = false
+    private var recovery: String? = null
+    private val readyPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        if (it) wifi?.ready(true)
+        else android.widget.Toast.makeText(this, R.string.camera_permission, android.widget.Toast.LENGTH_LONG).show()
+    }
+
+    internal fun markReady(value: Boolean) {
+        if (value && checkSelfPermission(android.Manifest.permission.CAMERA) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            readyPermission.launch(android.Manifest.permission.CAMERA)
+        } else wifi?.ready(value)
+    }
+
     private val camera = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         registration?.camera(it)
     }
@@ -126,6 +139,7 @@ class MainActivity : ComponentActivity() {
         PreviewSession.clear()
         wifi?.close()
         wifi = null
+        recovery = null
         screen = destination
         container.removeAllViews()
         val layout = when (screen) {
@@ -201,18 +215,42 @@ class MainActivity : ComponentActivity() {
         findViewById<TextView>(R.id.title).setText(if (joining) R.string.join_lobby else R.string.host_lobby)
         findViewById<TextView>(R.id.player_name).text = nickname
         if (joining) findViewById<TextView>(R.id.entered_code).text = getString(R.string.entered_code, roomCode)
-        if (!joining) bindHostCameraPreview(nickname)
-        wifi = WifiLobby(this, nickname, roomCode) { view ->
-            wifi?.let {
-                registration?.sync(view)
-                PreviewSession.targets = view.lobby?.players.orEmpty().mapNotNull { p ->
+        connect()
+    }
+
+    private fun connect() {
+        wifi?.close()
+        wifi = WifiLobby(this, nickname, roomCode, recovery) { view ->
+            val link = wifi ?: return@WifiLobby
+            val room = view.lobby
+            if (view.fight != null && room != null) {
+                recovery = view.credential
+                roomCode = room.code
+                registration?.close()
+                PreviewSession.wifi = link
+                PreviewSession.targets = room.players.mapNotNull { p ->
                     p.profile?.let { profile -> Target(p.name, profile) }
                 }
-                renderLobby(view, it)
-                if (view.lobby != null) showHostPreviewButton(true, nickname)
+                PreviewSession.publish(view)
+                if (!previewing) launchPreview(Intent(this, CameraPreviewActivity::class.java))
+            } else {
+                if (room != null) recovery = null
+                PreviewSession.publish(null)
+                registration?.sync(view)
+                renderLobby(view, link)
+                if (room == null) offerRecovery()
             }
         }
         wifi?.start()
+    }
+
+    private fun offerRecovery() {
+        if (recovery == null) return
+        findViewById<android.widget.Button>(R.id.ready).apply {
+            setText(R.string.reconnect)
+            isEnabled = true
+            setOnClickListener { connect() }
+        }
     }
 
     private fun leaveRoom() {
@@ -222,6 +260,7 @@ class MainActivity : ComponentActivity() {
             it.close()
             renderLobby(RoomView(getString(R.string.left_room)), it)
             wifi = null
+            offerRecovery()
         }
     }
 

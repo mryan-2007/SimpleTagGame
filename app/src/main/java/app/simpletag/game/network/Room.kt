@@ -28,6 +28,7 @@ internal class Room(
     private val code: String,
     private val nickname: String,
     private val factory: SocketFactory = SocketFactory.getDefault(),
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     private val changed: (RoomView) -> Unit
 ) {
     private val queue = Executors.newSingleThreadScheduledExecutor()
@@ -38,6 +39,9 @@ internal class Room(
     private var me = token()
     private var transfer: Transfer? = null
     private var closed = false
+    private var match: Match? = null
+    private var fight: Fight? = null
+    private val absent = mutableMapOf<String, String>()
 
     private class Seat(val player: Player, val key: String = token(), var sequence: Long = 0)
     private val peers = mutableMapOf<WebSocket, Seat>()
@@ -58,7 +62,7 @@ internal class Room(
 
     private fun render(message: String = if (state?.locked == true) "Lobby locked" else "Lobby open") {
         changed(RoomView(message, state, me, waiting.values.toList(), transfer != null,
-            if (state?.host == me) server?.port ?: 0 else 0))
+            if (state?.host == me) server?.port ?: 0 else 0, fight = fight, credential = current?.key))
     }
 
     fun host() = post {
@@ -66,9 +70,10 @@ internal class Room(
         listen()
     }
 
-    fun join(address: InetSocketAddress) = post {
+    fun join(address: InetSocketAddress, credential: String? = null) = post {
         render("Connecting…")
-        current = connect(address, "JOIN\t$code\t$nickname")
+        current = connect(address, if (credential == null) "JOIN\t$code\t$nickname"
+            else "BACK\t$code\t$nickname\t$credential")
     }
 
     fun close() = post { finish(null) }
@@ -81,6 +86,9 @@ internal class Room(
         peers.clear()
         waiting.clear()
         state = null
+        match = null
+        fight = null
+        absent.clear()
         transfer = null
         if (reason != null) changed(RoomView(reason, ended = true))
         queue.shutdownNow()
@@ -88,7 +96,7 @@ internal class Room(
 
     fun register(id: String, profile: Profile?) = post {
         val room = state ?: return@post
-        if (room.host != me || transfer != null || room.players.none { it.id == id }) return@post
+        if (fight != null || room.host != me || transfer != null || room.players.none { it.id == id }) return@post
         if (profile != null && room.players.any {
                 it.id != id && it.profile?.conflicts(profile) == true
             }) return@post render("Too similar to another player. Choose a distinct appearance.")
@@ -104,18 +112,82 @@ internal class Room(
     }
 
     private fun setReady(id: String, value: Boolean) {
+        if (match != null) return
         val room = state ?: return
         publish(room.copy(players = room.players.map { if (it.id == id) it.copy(ready = value) else it }))
     }
 
-    enum class Action { APPROVE, REJECT, SWITCH, KICK, LOCK, TRANSFER }
+    fun input(claim: Claim) = post {
+        if (transfer != null || fight == null) return@post
+        if (current == null) resolve(me, claim) else current?.command("INPUT", claim.encode())
+    }
+
+    private fun resolve(id: String, claim: Claim) {
+        val game = match ?: return
+        val now = clock()
+        val result = game.apply(id, claim, now)
+        sync(now, if (result == Match.Result.HIT) id else null, if (result == Match.Result.HIT) null else id)
+    }
+
+    private fun sync(now: Long, shooter: String? = null, only: String? = null) {
+        val game = match ?: return
+        peers.forEach { (socket, seat) ->
+            val id = seat.player.id
+            if (only == null || only == id) socket.tell("GAME\t" + game.view(id, now, id == shooter).encode())
+        }
+        if (only == null || only == me) {
+            fight = game.view(me, now, shooter == me)
+            render()
+            fight = fight?.copy(hit = false)
+        }
+    }
+
+    private var timer = 0L
+    private fun countdown(game: Match) {
+        val generation = ++timer
+        val view = fight ?: return
+        if (view.paused || view.countdown == 0L) return
+        post(minOf(view.countdown, 1000L)) {
+            if (timer == generation && match === game && transfer == null && !game.view(me, clock()).paused) {
+                sync(clock())
+                countdown(game)
+            }
+        }
+    }
+
+    enum class Action { START, PAUSE, RESUME, RESTART, END, APPROVE, REJECT, SWITCH, KICK, LOCK, TRANSFER }
 
     fun manage(action: Action, id: String = "") = post {
         val room = state ?: return@post
         if (room.host != me || transfer != null) return@post
+        val game = match
+        if (game != null && action !in listOf(Action.PAUSE, Action.RESUME, Action.RESTART,
+                Action.END, Action.TRANSFER)) return@post
         val request = waiting.entries.firstOrNull { it.value.id == id }
         val peer = peers.entries.firstOrNull { it.value.player.id == id }
+        val now = clock()
         when (action) {
+            Action.START, Action.RESTART -> {
+                if (!room.canStart || absent.isNotEmpty() || (action == Action.RESTART) != (game != null)) return@post
+                waiting.keys.toList().forEach { it.reject("Match in progress.") }
+                val fresh = Match(room.players, now)
+                match = fresh
+                sync(now)
+                countdown(fresh)
+            }
+            Action.PAUSE, Action.RESUME -> if (game != null) {
+                val before = game.view(me, now)
+                game.pause(now, action == Action.PAUSE)
+                sync(now)
+                if (before.paused && !game.view(me, now).paused) countdown(game)
+            }
+            Action.END -> if (game != null) {
+                match = null
+                fight = null
+                val retained = room.players.filter { it.id !in absent }.map { it.copy(ready = false) }
+                absent.clear()
+                publish(room.copy(players = retained))
+            }
             Action.APPROVE -> if (request != null && !room.locked && room.players.size < 4) {
                 val player = waiting.remove(request.key)!!
                 val seat = Seat(player)
@@ -132,7 +204,11 @@ internal class Room(
                 waiting.keys.toList().forEach { it.reject("Lobby locked. Ask the host to unlock it.") }
                 publish(room.copy(locked = !room.locked))
             }
-            Action.TRANSFER -> if (peer != null) {
+            Action.TRANSFER -> if (peer != null && absent.isEmpty() && fight?.winner == null) {
+                if (game != null) {
+                    game.pause(now, true)
+                    sync(now)
+                }
                 if (waiting.isNotEmpty()) return@post render("Approve or decline pending requests first.")
                 val tickets = room.players.filter { it.id != id }.associate { it.id to token() }
                 freeze(id, tickets)
@@ -167,6 +243,14 @@ internal class Room(
             abort()
             if (room.host != me) return
         }
+        val game = match
+        if (game != null) {
+            val now = clock()
+            absent[seat.player.id] = seat.key
+            game.disconnect(seat.player.id, now)
+            sync(now)
+            return
+        }
         publish(room.copy(players = room.players.filter { it.id != seat.player.id }))
     }
 
@@ -185,10 +269,24 @@ internal class Room(
                 socket.tell("SEAT\t$id\t${restored.key}")
                 return
             }
+            if (parts[0] == "BACK" && parts.size == 4 && move == null) {
+                val player = room.players.find { it.name == parts[2] }
+                val game = match
+                if (parts[1] != code || game == null || player == null || absent[player.id] != parts[3] ||
+                    !game.reconnect(player.id)) return socket.reject("Seat unavailable. Check the room or try again.")
+                absent.remove(player.id)
+                val restored = Seat(player)
+                peers[socket] = restored
+                socket.tell("SEAT\t${player.id}\t${restored.key}")
+                socket.tell("STATE\t" + room.encode())
+                sync(clock())
+                return
+            }
             require(parts.size == 3 && parts[0] == "JOIN")
             val name = EntryValidation.nickname(parts[2])
             val error = when {
                 parts[1] != code -> "Wrong room. Check the four-character code."
+                match != null -> "Match in progress."
                 room.locked -> "Lobby locked. Ask the host to unlock it."
                 move != null -> "Changing host. Try again shortly."
                 name == null -> "Invalid nickname. Choose another name."
@@ -212,6 +310,7 @@ internal class Room(
                 require(move.acknowledged.add(id))
                 if (move.acknowledged.size == move.tickets.size) current?.command("QUORUM", parts[3])
             }
+            "INPUT" -> if (move == null) resolve(id, Claim.decode(parts[3]))
             "READY" -> if (move == null) setReady(id, parts[3].toBooleanStrict())
             "PORT" -> {
                 require(move != null && move.target == id && next == null)
@@ -228,7 +327,12 @@ internal class Room(
                 require(move != null && move.target == id && !move.committed)
                 require(next?.key != null && parts[3] == room.epoch.toString())
                 move.committed = true
-                socket.tell("COMMIT")
+                // Only the acknowledged successor receives the complete private state.
+                val now = clock()
+                val saved = match?.let { game ->
+                    room.players.joinToString("") { "\t" + game.view(it.id, now).encode() }
+                }.orEmpty()
+                socket.tell("COMMIT$saved")
             }
             "FAIL" -> if (move != null && !move.committed) abort()
             else -> socket.reject("Unauthorized command.")
@@ -279,6 +383,12 @@ internal class Room(
                 link.key = parts[2]
                 if (standby) link.command("ACK", room!!.epoch.toString())
             }
+            "GAME" -> {
+                require(room != null && link.key != null)
+                fight = Fight.decode(parts[1])
+                render()
+                fight = fight?.copy(hit = false)
+            }
             "STATE" -> {
                 val update = Lobby.decode(parts.drop(1))
                 require(link.key != null && update.code == code && update.players.any { it.id == me })
@@ -288,8 +398,10 @@ internal class Room(
                     current = link
                     next = null
                     transfer = null
+                    match = null
                     stopListener()
                 } else {
+                    fight = null
                     require(update.host != me && (room == null || room.epoch == update.epoch))
                 }
                 state = update
@@ -313,7 +425,12 @@ internal class Room(
                 current?.close()
                 current = null
                 transfer = null
+                if (fight != null) {
+                    require(parts.size == room.players.size + 1)
+                    match = Match(room.players, clock(), parts.drop(1).map(Fight::decode))
+                }
                 publish(room.copy(host = me, epoch = room.epoch + 1))
+                sync(clock())
             }
             "ABORT" -> abort()
             else -> error("Invalid message")

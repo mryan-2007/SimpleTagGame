@@ -66,3 +66,15 @@ Run 52237605680 passed assembly and lint but the fixture type resolved to
 Kotlin’s Target annotation. Imported the vision type explicitly. A host
 calculation also showed equal-color split panels could score above threshold
 against stripes. Increased the penalty for mismatched local transitions.
+
+## Milestone 5 · 0.5.0
+
+No blocking regression reported for milestone 4. The player flagged false
+positives and requested deferral to milestone 9. Patch thresholds are unchanged.
+Clothing registration and detection were removed. Identically colored objects
+can still match. No accuracy or range claim has been verified on phones.
+
+Recovery uses an in-memory seat credential. Stay on the disconnected lobby
+screen and tap Reconnect after Wi-Fi returns. Leaving that screen or killing
+the app loses the credential. End the match on the host if recovery fails.
+Physical checks for recovery, transfer, haptics and tap alignment are pending.

@@ -1,13 +1,12 @@
 <resources>
-    <item type="id" name="camera_preview" />
+    <string name="reconnect">Reconnect</string>
     <item type="id" name="hud_menu" />
     <item type="id" name="hud_scope" />
     <item type="id" name="hud_torch" />
     <item type="id" name="hud_reload" />
     <item type="id" name="hud_fire" />
     <item type="id" name="preview_status" />
-    <string name="camera_preview">Camera preview</string>
-    <string name="camera_permission">Allow camera access to open the preview.</string>
+    <string name="camera_permission">Allow camera access in app permissions to play.</string>
     <string name="allow_camera">Allow camera</string>
     <string name="camera_settings">App permissions</string>
     <string name="camera_starting">Opening camera…</string>
@@ -21,8 +20,7 @@
     <string name="hud_fire">Fire</string>
     <string name="hud_resume">Resume</string>
     <string name="hud_scoreboard">Scoreboard</string>
-    <string name="hud_preview_scoreboard">%1$s\n100/100 HP</string>
-    <string name="hud_exit">Back to host lobby</string>
+    <string name="hud_exit">Leave room</string>
     <string name="hud_controls">Edit controls</string>
     <string name="hud_control_help">Drag a control to move it. Tap it to select its size.</string>
     <string name="hud_done">Done</string>

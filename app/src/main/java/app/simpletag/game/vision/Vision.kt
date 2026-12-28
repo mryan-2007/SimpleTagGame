@@ -9,7 +9,7 @@ internal object Vision {
     @Synchronized external fun extract(pixels: IntArray, output: FloatArray)
 }
 
-internal enum class Method { PATCH, CLOTHING }
+internal enum class Method { PATCH }
 
 // Fixed wire size. Never accept an arbitrary encoded image from a peer.
 internal class Sample(val features: FloatArray, val thumbnail: ByteArray) {
@@ -40,9 +40,7 @@ internal data class Profile(val method: Method, val samples: List<Sample>) {
     fun conflicts(other: Profile) = samples.any { a -> other.samples.any { b ->
         val x = a.features
         val y = b.features
-        if (method == Method.PATCH || other.method == Method.PATCH) {
-            minOf(x[30], y[30]) >= .53f && hueGap(x, y) <= 14
-        } else similarity(x, y) >= .76f
+        minOf(x[30], y[30]) >= .53f && hueGap(x, y) <= 14
     } }
 
     companion object {
@@ -60,7 +58,6 @@ internal data class Profile(val method: Method, val samples: List<Sample>) {
 
         fun usable(method: Method, f: FloatArray) = when (method) {
             Method.PATCH -> f[30] >= .72f
-            Method.CLOTHING -> patterned(f) || f[30] >= .85f
         }
     }
 }
@@ -70,31 +67,12 @@ private fun hueGap(a: FloatArray, b: FloatArray): Float {
     return minOf(d, 180 - d)
 }
 
-private fun patterned(f: FloatArray): Boolean {
-    var colors = 0
-    for (i in 0..26) if (f[i] >= .10f) colors++
-    return colors >= 2 && maxOf(f[27], f[28]) >= .045f
-}
-
-private fun similarity(a: FloatArray, b: FloatArray): Float {
-    var overlap = 0f
-    for (i in 0..26) overlap += minOf(a[i], b[i])
-    return overlap - .80f * (abs(a[27] - b[27]) + abs(a[28] - b[28]))
-}
-
-private fun score(method: Method, a: FloatArray, b: FloatArray, core: FloatArray): Float {
-    if (method == Method.PATCH || !patterned(a)) {
-        val label = core[31]
-        val gap = abs(a[29] - label * 7.5f)
-        if (label >= 24 || minOf(gap, 180 - gap) > 12) return 0f
-        if (b[30] < .60f || core[30] < .65f || hueGap(a, core) > 9) return 0f
-        return 1f - hueGap(a, b) / 32f
-    }
-    if (!patterned(b) || a[core[31].toInt()] < .04f) return 0f
-    var shared = 0f
-    for (i in 0..26) if (a[i] > .04f) shared += core[i]
-    if (shared < .62f) return 0f
-    return similarity(a, b)
+private fun score(a: FloatArray, b: FloatArray, core: FloatArray): Float {
+    val label = core[31]
+    val gap = abs(a[29] - label * 7.5f)
+    if (label >= 24 || minOf(gap, 180 - gap) > 12) return 0f
+    if (b[30] < .60f || core[30] < .65f || hueGap(a, core) > 9) return 0f
+    return 1f - hueGap(a, b) / 32f
 }
 
 internal data class Target(val name: String, val profile: Profile)
@@ -124,9 +102,9 @@ internal class Matcher {
             var best = 0f
             for (sample in profile.samples) {
                 val f = sample.features
-                val value = score(profile.method, f, field, core)
+                val value = score(f, field, core)
                 // A patterned surround cannot establish a hit through a covered center.
-                if (shot && profile.method == Method.PATCH && hueGap(f, core) > 6) continue
+                if (shot && hueGap(f, core) > 6) continue
                 best = maxOf(best, value)
             }
             if (best > first) {

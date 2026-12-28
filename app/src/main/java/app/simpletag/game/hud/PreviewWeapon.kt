@@ -6,6 +6,15 @@ class PreviewWeapon {
     private var shotAt: Long? = null
     private var reloadAt: Long? = null
 
+    fun cooldownLeft(now: Long) = shotAt?.let { (it + COOLDOWN_MS - now).coerceAtLeast(0) } ?: 0L
+    fun reloadLeft(now: Long) = reloadAt?.let { (it + RELOAD_MS - now).coerceAtLeast(0) } ?: 0L
+
+    fun restore(now: Long, ammo: Int, cooldown: Long, reload: Long) {
+        rounds = ammo
+        shotAt = if (cooldown > 0) now + cooldown - COOLDOWN_MS else null
+        reloadAt = if (reload > 0) now + reload - RELOAD_MS else null
+    }
+
     fun fire(now: Long): Boolean {
         update(now)
         if (rounds == 0 || reloadAt != null || cooldown(now) > 0f) return false

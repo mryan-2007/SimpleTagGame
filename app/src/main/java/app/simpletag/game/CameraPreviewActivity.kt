@@ -30,6 +30,10 @@ import app.simpletag.game.vision.PreviewSession
 import app.simpletag.game.camera.CameraStatus
 import app.simpletag.game.camera.CameraXFrameSource
 import app.simpletag.game.camera.FrameSource
+import app.simpletag.game.network.Claim
+import app.simpletag.game.network.RoomView
+import app.simpletag.game.network.Room.Action
+import app.simpletag.game.hud.HudReadout
 import app.simpletag.game.hud.CameraHud
 import app.simpletag.game.hud.Control
 import app.simpletag.game.hud.PreviewWeapon
@@ -57,16 +61,142 @@ class CameraPreviewActivity : ComponentActivity() {
     private var started = false
     private var fake = false
 
+    private lateinit var banner: TextView
+    private var state: RoomView? = null
+    private var sequence = 0L
+    private var hitUntil = 0L
+    private var enemyUntil = 0L
+    private var flashUntil = 0L
+    private var boardUntil = 0L
+
+    private fun board(): String {
+        val view = state ?: return ""
+        val game = view.fight ?: return ""
+        return view.lobby!!.players.joinToString("\n") { player ->
+            val team = if (player.bravo) "Bravo" else "Alpha"
+            val status = when {
+                player.id in game.missing -> "Disconnected"
+                game.kills.any { it.second == player.id } -> "Out"
+                else -> "Alive"
+            }
+            "$team · ${player.name} · $status"
+        }
+    }
+
+    private fun bannerText(): String {
+        val view = state ?: return ""
+        val game = view.fight ?: return ""
+        val players = view.lobby!!.players
+        val lines = mutableListOf<String>()
+        if (game.hp == 0) lines.add("ELIMINATED")
+        when {
+            view.frozen -> lines.add("Changing host…")
+            game.winner != null -> {
+                val won = game.winner == players.single { it.id == view.me }.bravo
+                lines.add(if (won) "VICTORY" else "DEFEAT")
+            }
+            game.missing.isNotEmpty() -> lines.add("Paused · Waiting for " +
+                players.filter { it.id in game.missing }.joinToString { it.name })
+            game.paused -> lines.add("PAUSED")
+            game.countdown > 0 -> lines.add(((game.countdown + 999) / 1000).toString())
+        }
+        if (SystemClock.uptimeMillis() < boardUntil) lines.add(board())
+        if (view.hosting && (game.paused || game.winner != null)) lines.add("☰  Match controls")
+        return lines.joinToString("\n")
+    }
+
+    private fun receive(view: RoomView?) {
+        val game = view?.fight ?: return finish()
+        val previous = state?.fight?.takeIf { it.round == game.round }
+        val now = SystemClock.uptimeMillis()
+        state = view
+        if (previous == null) {
+            sequence = 0
+            boardUntil = 0
+            hitUntil = 0
+            enemyUntil = 0
+            flashUntil = 0
+        }
+        sequence = maxOf(sequence, game.sequence)
+        if (game.sequence == sequence || !game.active) {
+            weapon.restore(now, game.ammo, game.cooldown, game.reload)
+        }
+        hud.frozenAt = if (game.paused || game.winner != null) now else null
+        if (previous != null && game.hp < previous.hp) {
+            flashUntil = now + 250
+            if (settings.haptics && !fake) vibrate(if (game.hp == 0) 400L else 90L)
+            if (game.hp == 0) {
+                boardUntil = now + 2500
+                play(ToneGenerator.TONE_PROP_NACK, 320)
+                open(Panel.CAMERA)
+            }
+        }
+        if (game.hit) {
+            hitUntil = now + 180
+            play(ToneGenerator.TONE_PROP_ACK, 100)
+            if (previous != null && game.kills.size > previous.kills.size) {
+                val players = view.lobby!!.players.associateBy { it.id }
+                val victim = game.kills.last().second
+                if (players.getValue(victim).bravo != players.getValue(view.me).bravo) enemyUntil = now + 1300
+            }
+        }
+        val names = view.lobby!!.players.associate { it.id to it.name }
+        hud.update(HudReadout(health = game.hp, killFeed = game.kills.map {
+            "${names[it.first]} → ${names[it.second]}"
+        }, hitUntil = hitUntil, enemyUntil = enemyUntil, flashUntil = flashUntil))
+        banner.text = bannerText()
+        if (boardUntil > now) banner.postDelayed({ banner.text = bannerText() }, boardUntil - now + 1)
+        if (panel == Panel.PAUSE || panel == Panel.SCOREBOARD) open(panel)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun vibrate(duration: Long) {
+        getSystemService(android.os.Vibrator::class.java)?.vibrate(
+            android.os.VibrationEffect.createOneShot(duration, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+    }
+
+    private fun LinearLayout.hostControls() {
+        val view = state ?: return
+        val game = view.fight ?: return
+        if (!view.hosting || view.frozen) return
+        fun option(title: String, action: Action, id: String = "") {
+            addView(Button(context, null, 0, R.style.TagButton).apply {
+                text = title
+                setOnClickListener {
+                    PreviewSession.wifi?.manage(action, id)
+                    open(Panel.CAMERA)
+                }
+            })
+        }
+        if (game.missing.isEmpty()) {
+            if (game.winner == null) {
+                if (game.paused) option("Resume match", Action.RESUME) else option("Pause match", Action.PAUSE)
+            }
+            option(if (game.winner == null) "Restart match" else "Rematch", Action.RESTART)
+        }
+        option(if (game.winner == null) "End match" else "Return to lobby", Action.END)
+        if (game.winner == null && game.missing.isEmpty()) {
+            view.lobby!!.players.filter { it.id != view.me }.forEach {
+                option("Transfer to ${it.name}", Action.TRANSFER, it.id)
+            }
+        }
+    }
+
+    private fun leave() {
+        PreviewSession.disconnect?.invoke()
+        finish()
+    }
+
     private lateinit var target: TextView
     private val recognition = object : Runnable {
         override fun run() {
-            showTarget(false)
+            showTarget()
             if (started) target.postDelayed(this, 67)
         }
     }
 
-    private fun showTarget(shot: Boolean) {
-        val name = if (panel == Panel.CAMERA && status is CameraStatus.Ready) source.identify(shot) else null
+    private fun showTarget() {
+        val name = if (panel == Panel.CAMERA && status is CameraStatus.Ready) source.identify(false) else null
         if (target.text != name.orEmpty()) target.text = name.orEmpty()
     }
 
@@ -91,6 +221,13 @@ class CameraPreviewActivity : ComponentActivity() {
             textSize = 22f
         }
         root.addView(target, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+        banner = TextView(this).apply {
+            gravity = Gravity.CENTER
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            setShadowLayer(6f, 1f, 1f, Color.BLACK)
+        }
+        root.addView(banner, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         root.setOnApplyWindowInsetsListener { _, insets ->
             val cutout = insets.displayCutout
             safe.set(cutout?.safeInsetLeft ?: 0, cutout?.safeInsetTop ?: 0,
@@ -102,6 +239,8 @@ class CameraPreviewActivity : ComponentActivity() {
         }
         setContentView(root)
         enterImmersiveMode()
+        PreviewSession.listener = ::receive
+        receive(PreviewSession.view)
         hud.scope(zoom)
         source.display(zoom, settings.cameraDisplay)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -127,6 +266,7 @@ class CameraPreviewActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        PreviewSession.listener = null
         source.close()
         super.onDestroy()
     }
@@ -187,7 +327,8 @@ class CameraPreviewActivity : ComponentActivity() {
         } else {
             content.addView(label(R.string.camera_starting))
         }
-        content.addView(button(R.string.hud_exit, ::finish))
+        content.hostControls()
+        content.addView(button(R.string.hud_exit, ::leave))
         content.id = R.id.preview_status
     }
 
@@ -205,12 +346,20 @@ class CameraPreviewActivity : ComponentActivity() {
                 play(ToneGenerator.TONE_PROP_ACK, 35)
             }
             Control.RELOAD -> {
-                if (weapon.reload(SystemClock.uptimeMillis())) hud.refresh()
+                val game = state?.fight ?: return
+                if (game.active && weapon.reload(SystemClock.uptimeMillis())) {
+                    PreviewSession.wifi?.input(Claim(game.round, ++sequence, "reload"))
+                    hud.refresh()
+                }
             }
             Control.FIRE -> {
                 val now = SystemClock.uptimeMillis()
-                if (weapon.fire(now)) {
-                    showTarget(true)
+                val view = state ?: return
+                val game = view.fight ?: return
+                if (game.active && weapon.fire(now)) {
+                    val name = source.identify(true)
+                    val id = view.lobby!!.players.find { it.name == name }?.id.orEmpty()
+                    PreviewSession.wifi?.input(Claim(game.round, ++sequence, id))
                     play(ToneGenerator.TONE_PROP_BEEP2, 75)
                     hud.refresh()
                 }
@@ -228,7 +377,7 @@ class CameraPreviewActivity : ComponentActivity() {
 
     private fun back() {
         when (panel) {
-            Panel.CAMERA -> if (status is CameraStatus.Ready) open(Panel.PAUSE) else finish()
+            Panel.CAMERA -> if (status is CameraStatus.Ready) open(Panel.PAUSE) else leave()
             Panel.PAUSE -> open(Panel.CAMERA)
             Panel.SETTINGS, Panel.SCOREBOARD -> open(Panel.PAUSE)
             Panel.EDIT -> open(Panel.SETTINGS)
@@ -237,22 +386,27 @@ class CameraPreviewActivity : ComponentActivity() {
 
     private fun open(destination: Panel) {
         panel = destination
+        banner.visibility = if (destination == Panel.CAMERA) View.VISIBLE else View.GONE
+        target.text = ""
         clearOverlay()
         hud.edit(destination == Panel.EDIT, selected)
         hud.visibility = if (destination == Panel.EDIT) View.VISIBLE else View.INVISIBLE
         when (destination) {
             Panel.CAMERA -> renderCameraStatus()
             Panel.PAUSE -> fullPanel().apply {
+                val message = bannerText()
+                if (message.isNotEmpty()) addView(label(R.string.hud_menu).apply { text = message })
                 addView(button(R.string.hud_resume) { open(Panel.CAMERA) })
                 addView(button(R.string.settings) { open(Panel.SETTINGS) })
                 addView(button(R.string.hud_scoreboard) { open(Panel.SCOREBOARD) })
-                addView(button(R.string.hud_exit, ::finish))
+                hostControls()
+                addView(button(R.string.hud_exit, ::leave))
             }
             Panel.SETTINGS -> showSettings()
             Panel.SCOREBOARD -> fullPanel().apply {
                 addView(label(R.string.hud_scoreboard))
                 addView(TextView(this@CameraPreviewActivity).apply {
-                    text = getString(R.string.hud_preview_scoreboard, intent.getStringExtra(NICKNAME).orEmpty())
+                    text = board()
                     textSize = 20f
                     setTextColor(Color.WHITE)
                 })
@@ -397,7 +551,6 @@ class CameraPreviewActivity : ComponentActivity() {
     private fun dp(dp: Int) = (dp * resources.displayMetrics.density + 0.5f).toInt()
 
     companion object {
-        const val NICKNAME = "nickname"
         @Volatile var testSourceFactory: ((ComponentActivity) -> FrameSource)? = null
     }
 }

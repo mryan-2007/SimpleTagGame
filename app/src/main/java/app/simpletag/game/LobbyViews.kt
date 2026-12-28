@@ -24,11 +24,12 @@ internal fun MainActivity.renderLobby(view: RoomView, wifi: WifiLobby) {
         setOnClickListener { wifi.manage(Action.LOCK) }
     }
     findViewById<View>(R.id.start_match).isEnabled = host && enabled && room?.canStart == true
+    findViewById<View>(R.id.start_match).setOnClickListener { wifi.manage(Action.START) }
     val readyNow = room?.players?.find { it.id == view.me }?.ready == true
     findViewById<Button>(R.id.ready).apply {
         isEnabled = enabled
         setText(if (readyNow) R.string.unready else R.string.ready)
-        setOnClickListener { wifi.ready(!readyNow) }
+        setOnClickListener { markReady(!readyNow) }
     }
 
     fun column(id: Int) = findViewById<LinearLayout>(id).apply { removeAllViews() }

@@ -53,7 +53,9 @@ internal data class RoomView(
     val requests: List<Player> = emptyList(),
     val frozen: Boolean = false,
     val port: Int = 0,
-    val ended: Boolean = false
+    val ended: Boolean = false,
+    val fight: Fight? = null,
+    val credential: String? = null
 ) {
     val hosting get() = lobby?.host == me
 }

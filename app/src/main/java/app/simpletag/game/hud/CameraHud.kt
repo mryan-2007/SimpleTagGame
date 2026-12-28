@@ -20,8 +20,9 @@ data class HudReadout(
     val health: Int = 100,
     val detectedName: String? = null,
     val killFeed: List<String> = emptyList(),
-    val enemyEliminated: Boolean = false,
-    val hitConfirmed: Boolean = false
+    val enemyUntil: Long = 0,
+    val hitUntil: Long = 0,
+    val flashUntil: Long = 0
 )
 
 class CameraHud(
@@ -43,6 +44,7 @@ class CameraHud(
     private var zoom = 1
     private var editing = false
     private var selected = Control.FIRE
+    var frozenAt: Long? = null
     private var readout = HudReadout()
 
     fun update(readout: HudReadout) {
@@ -123,7 +125,8 @@ class CameraHud(
     }
 
     override fun dispatchDraw(canvas: Canvas) {
-        val now = SystemClock.uptimeMillis()
+        val real = SystemClock.uptimeMillis()
+        val now = frozenAt ?: real
         val reload = weapon.update(now)
         super.dispatchDraw(canvas)
         val centerX = width / 2f
@@ -141,7 +144,7 @@ class CameraHud(
             val y = (menu.y + menu.height + px(17)).coerceAtMost(height - safe.bottom - px(56))
             text(canvas, entry, x, y + index * px(16), 13f, Color.WHITE, Paint.Align.LEFT)
         }
-        if (readout.enemyEliminated) {
+        if (real < readout.enemyUntil) {
             text(canvas, "ENEMY ELIMINATED", centerX, centerY - px(36), 19f, Color.WHITE)
         }
 
@@ -151,7 +154,7 @@ class CameraHud(
             val fraction = ((readout.health - i * 25) / 25f).coerceIn(0f, 1f)
             fill(0xB5000000.toInt())
             canvas.drawRect(left, bottom - px(19), left + healthWidth, bottom - px(12), paint)
-            paint.color = tacticalYellow
+            paint.color = if (real < readout.flashUntil && real / 65 % 2 == 0L) 0x55FFD942 else tacticalYellow
             canvas.drawRect(left, bottom - px(19), left + healthWidth * fraction, bottom - px(12), paint)
         }
         text(canvas, "${readout.health}/100", centerX, bottom + px(3), 14f, Color.WHITE)
@@ -167,9 +170,10 @@ class CameraHud(
         canvas.translate(centerX, centerY)
         canvas.scale(density, density)
         reticle(canvas, Color.BLACK, 3.5f)
-        reticle(canvas, if (readout.hitConfirmed) red else Color.WHITE, 1.5f)
+        reticle(canvas, if (real < readout.hitUntil) red else Color.WHITE, 1.5f)
         canvas.restore()
-        if (reload != null || weapon.cooldown(now) > 0f) {
+        if (real < maxOf(readout.hitUntil, readout.enemyUntil, readout.flashUntil) ||
+            (frozenAt == null && (reload != null || weapon.cooldown(now) > 0f))) {
             buttons.getValue(Control.FIRE).postInvalidateOnAnimation()
             postInvalidateOnAnimation()
         }
@@ -242,6 +246,10 @@ class CameraHud(
         }
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
+            if (!editing && control == Control.FIRE && isEnabled) {
+                if (event.actionMasked == MotionEvent.ACTION_DOWN) performClick()
+                return true
+            }
             if (!editing) return super.onTouchEvent(event)
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
@@ -284,7 +292,7 @@ class CameraHud(
         }
 
         override fun onDraw(canvas: Canvas) {
-            val cooldown = weapon.cooldown(SystemClock.uptimeMillis())
+            val cooldown = weapon.cooldown(frozenAt ?: SystemClock.uptimeMillis())
             val pressedAlpha = if (isPressed || (control == Control.FIRE && cooldown > 0.65f)) 0.55f else 1f
             val opacity = if (!isEnabled) 0.35f else settings.opacity / 100f * pressedAlpha
             val level = (opacity * 255).roundToInt()

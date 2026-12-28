@@ -45,17 +45,11 @@ class VisionTest {
         assertThrows(IllegalArgumentException::class.java) { patch(image { _, _ -> Color.WHITE }) }
     }
 
-    @Test fun localPatternsAndSharedColors() {
-        val shirt = Profile(Method.CLOTHING, listOf(sample(cloth)))
-        val players = listOf(Target("B", shirt))
-        assertEquals("B", read(players, cloth))
-        val dim = image { x, _ -> if (x % 8 < 4) Color.rgb(0,0,138) else Color.rgb(140,140,0) }
-        assertEquals("B", read(players, dim))
-        assertNull(read(players, blue))
-        assertNull(read(players, cloth, red))
-        assertNull(read(players, image { x, _ -> if (x < 16) Color.BLUE else Color.YELLOW }))
-        assertNull(read(players, image { x, _ -> if (x % 8 < 4) Color.BLUE else Color.GREEN }))
-        assertTrue(shirt.conflicts(Profile.decode(shirt.encode())))
+    @Test fun clothingProfilesAndMixedPatternsAreRejected() {
+        assertThrows(IllegalArgumentException::class.java) { patch(cloth) }
+        val encoded = patch(red).encode().replaceFirst("PATCH", "CLOTHING")
+        assertThrows(IllegalArgumentException::class.java) { Profile.decode(encoded) }
+        assertNull(read(listOf(Target("B", patch(blue))), cloth))
     }
 
     @Test fun missingAmbiguousAndExpiredEvidence() {

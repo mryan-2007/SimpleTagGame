@@ -1,5 +1,8 @@
 package app.simpletag.game
 
+import android.content.Intent
+import app.simpletag.game.network.*
+import app.simpletag.game.vision.PreviewSession
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -32,6 +35,12 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class CameraPreviewTest {
+    private fun match() {
+        val players = listOf(Player("a", "Red Fox"), Player("b", "Blue", true))
+        PreviewSession.view = RoomView("", Lobby("A123", "b", players), "a",
+            fight = Match(players, 0).view("a", 3000))
+    }
+
     @Test
     fun hostPreviewRecoversCyclesScopeAndReturnsToLobby() {
         lateinit var fake: FakeFrameSource
@@ -42,7 +51,10 @@ class CameraPreviewTest {
                 onView(withId(R.id.host_game)).perform(click())
                 onView(withId(R.id.nickname)).perform(replaceText("Red Fox"))
                 onView(withId(R.id.open_lobby)).perform(scrollTo(), click())
-                onView(withId(R.id.camera_preview)).perform(scrollTo(), click())
+                it.onActivity { activity ->
+                    match()
+                    activity.launchPreview(Intent(activity, CameraPreviewActivity::class.java))
+                }
                 onView(withId(R.id.preview_status)).check(matches(isDisplayed()))
                 onView(withText(R.string.retry_camera)).perform(click())
 
@@ -55,13 +67,14 @@ class CameraPreviewTest {
                 assertEquals(640, fake.latestSample?.x)
                 assertEquals(360, fake.latestSample?.y)
                 onView(withId(R.id.hud_fire)).perform(click())
+                assertEquals(1, fake.shots)
                 onView(withId(R.id.hud_reload)).perform(click())
                 onView(withId(R.id.hud_scope)).check(matches(withContentDescription("Scope 3×"))).perform(click())
                 onView(withId(R.id.hud_scope)).check(matches(withContentDescription("Scope 1×")))
 
                 onView(withId(R.id.hud_menu)).perform(click())
                 onView(withText(R.string.hud_scoreboard)).perform(click())
-                onView(withText("Red Fox\n100/100 HP")).check(matches(isDisplayed()))
+                onView(withText("Alpha · Red Fox · Alive\nBravo · Blue · Alive")).check(matches(isDisplayed()))
                 pressBack()
                 onView(withText(R.string.settings)).perform(click())
                 onView(withText(R.string.hud_controls)).perform(scrollTo(), click())
@@ -78,10 +91,11 @@ class CameraPreviewTest {
                 onView(withId(R.id.nickname)).perform(replaceText("Blue"))
                 onView(withId(R.id.room_code)).perform(replaceText("A2B7"))
                 onView(withId(R.id.open_lobby)).perform(scrollTo(), click())
-                it.onActivity { activity -> assertEquals(null, activity.findViewById<View>(R.id.camera_preview)) }
+                onView(withId(R.id.start_match)).check(matches(not(isEnabled())))
             }
         } finally {
             CameraPreviewActivity.testSourceFactory = null
+            PreviewSession.clear()
         }
     }
 
@@ -92,6 +106,7 @@ class CameraPreviewTest {
             FakeFrameSource(it, hasTorch = true, failFirst = false).also { source -> fake = source }
         }
         try {
+            match()
             ActivityScenario.launch(CameraPreviewActivity::class.java).use {
                 onView(withId(R.id.hud_torch)).check(matches(isEnabled())).perform(click())
                 assertTrue(fake.torchOn)
@@ -100,6 +115,7 @@ class CameraPreviewTest {
             }
         } finally {
             CameraPreviewActivity.testSourceFactory = null
+            PreviewSession.clear()
         }
     }
 
@@ -108,6 +124,11 @@ class CameraPreviewTest {
         private val hasTorch: Boolean = false,
         private var failFirst: Boolean = true
     ) : FrameSource {
+        @Volatile var shots = 0
+        override fun identify(shot: Boolean): String? {
+            if (shot) shots++
+            return null
+        }
         @Volatile var zoom = 1
         @Volatile var zoomBefore = 1
         @Volatile var stopped = false

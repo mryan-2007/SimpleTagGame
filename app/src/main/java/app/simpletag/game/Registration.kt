@@ -33,7 +33,7 @@ internal class Registration(
     private var generation = 0
     private var release: (() -> Unit)? = null
     private var draft = player.profile
-    private var method = draft?.method ?: Method.PATCH
+    private val method = Method.PATCH
     private val body = LinearLayout(host)
     private var controls = LinearLayout(host)
     private fun dp(n: Int) = (n * host.resources.displayMetrics.density).toInt()
@@ -103,9 +103,6 @@ internal class Registration(
                     }
                 }, dp(52), dp(52))
             }
-        } else {
-            val other = if (method == Method.PATCH) Method.CLOTHING else Method.PATCH
-            button("Use ${other.name.lowercase()}") { method = other; menu() }
         }
         if (samples.size < 5) {
             button("Camera") {
@@ -211,7 +208,7 @@ internal class Registration(
                         palette.addView(View(host).apply { setBackgroundColor(color) }, dp(32), dp(20))
                     }
                     add.isEnabled = Profile.usable(method, features)
-                    warning.text = if (add.isEnabled) "" else "Weak color or pattern. Adjust crop or lighting."
+                    warning.text = if (add.isEnabled) "" else "Weak patch color. Adjust crop or lighting."
                 }
             }
         }

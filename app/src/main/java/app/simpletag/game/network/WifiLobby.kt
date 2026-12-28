@@ -23,6 +23,7 @@ internal class WifiLobby(
     context: Context,
     private val nickname: String,
     entered: String,
+    private val credential: String? = null,
     private val display: (RoomView) -> Unit
 ) {
     private val code = entered.ifEmpty { token().take(4).uppercase() }
@@ -43,6 +44,7 @@ internal class WifiLobby(
     private val services = mutableMapOf<String, NsdServiceInfo>()
 
     fun register(id: String, profile: app.simpletag.game.vision.Profile?) { session?.register(id, profile) }
+    fun input(claim: Claim) { session?.input(claim) }
     fun ready(value: Boolean) { session?.ready(value) }
     fun manage(action: Room.Action, id: String = "") { session?.manage(action, id) }
 
@@ -129,7 +131,7 @@ internal class WifiLobby(
                 if (address !is Inet4Address || !address.isSiteLocalAddress || service.port !in 1024..65535 ||
                     (Build.VERSION.SDK_INT >= 33 && service.network?.let { it != network } == true)) {
                     fail(UNREACHABLE)
-                } else session?.join(InetSocketAddress(address, service.port))
+                } else session?.join(InetSocketAddress(address, service.port), credential)
             }
         })
         later(7000) { if (!resolved) fail(UNREACHABLE) }

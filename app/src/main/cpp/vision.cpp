@@ -16,7 +16,7 @@ struct Engine {
         cv::cvtColor(bgra, hsv, cv::COLOR_BGR2HSV);
         std::array<float, 32> f{};
         std::array<int, 180> hues{};
-        int count = 0, edges[2]{}, pairs[2]{};
+        int count = 0;
         for (int y = 0; y < side; ++y) {
             for (int x = 0; x < side; ++x) {
                 int dx = x * 2 - 31, dy = y * 2 - 31;
@@ -38,20 +38,9 @@ struct Engine {
                     if (p[1] >= 100 && p[2] >= 55) ++hues[p[0]];
                 }
                 labels[i] = label;
-                for (int axis = 0; axis < 2; ++axis) {
-                    if ((axis ? y : x) < 2) continue;
-                    int other = labels[i - (axis ? side * 2 : 2)];
-                    if (other < 0) continue;
-                    int diff = std::abs(other - label);
-                    if (other < 24 && label < 24) diff = std::min(diff, 24 - diff) / 2;
-                    edges[axis] += diff > 0;
-                    ++pairs[axis];
-                }
             }
         }
         for (int i = 0; i < bins; ++i) f[i] /= count;
-        f[27] = float(edges[0]) / pairs[0];
-        f[28] = float(edges[1]) / pairs[1];
         // Find densest circular arc, then refine its center across the red seam.
         int best = 0;
         for (int h = 0; h < 180; ++h) {

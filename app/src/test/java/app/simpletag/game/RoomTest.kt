@@ -17,10 +17,66 @@ import java.util.concurrent.TimeUnit
 class RoomTest {
     private val local = InetAddress.getByName("127.0.0.1")
     private val rooms = mutableListOf<Room>()
+    @Volatile private var now = 0L
+
+    @Test fun privateResultsReclaimHandoffAndFreshRematch() {
+        val a = Phone("A")
+        val b = Phone("B")
+        a.room.host()
+        a.approve(b)
+        val first = a.view.me
+        val second = b.view.me
+        a.room.manage(SWITCH, second)
+        a.room.register(first, patch(0))
+        a.room.register(second, patch(80))
+        b.await { it.lobby?.players?.all { p -> p.registered } == true }
+        a.room.ready(true)
+        b.room.ready(true)
+        a.await { it.lobby?.canStart == true }
+        a.room.manage(START)
+        val seat = b.await { it.fight != null }
+        val round = seat.fight!!.round
+        val late = Phone("C")
+        late.connect(a)
+        late.await { it.ended && it.status.startsWith("Match in progress") }
+        now = 3000
+        b.room.input(Claim(round, 1, first))
+        a.await { it.fight?.hp == 75 }
+        b.await { it.fight?.run { hit && hp == 100 && ammo == 14 } == true }
+        now = 3275
+        b.room.input(Claim(round, 1, first))
+        b.room.input(Claim(round, 2))
+        b.await { it.fight?.ammo == 13 }
+        b.room.close()
+        a.await { it.fight?.run { paused && second in missing && hp == 75 } == true }
+        val address = InetSocketAddress(local, a.view.port)
+        val impostor = Phone("B")
+        impostor.room.join(address, "wrong")
+        impostor.await { it.ended && it.status.startsWith("Seat unavailable") }
+        val back = Phone("B")
+        back.room.join(address, seat.credential)
+        back.await { it.me == second && it.fight?.run { paused && ammo == 13 && missing.isEmpty() } == true }
+        a.room.manage(TRANSFER, second)
+        back.await { it.hosting && !it.frozen && it.fight?.paused == true }
+        a.await { !it.hosting && it.fight?.hp == 75 }
+        back.room.manage(RESUME)
+        a.await { it.fight?.active == true }
+        repeat(3) {
+            now += 275
+            back.room.input(Claim(round, it + 3L, first))
+            a.await { v -> v.fight?.hp == 50 - it * 25 }
+        }
+        assertEquals(true, a.view.fight?.winner)
+        back.room.manage(RESTART)
+        a.await { it.fight?.run { this.round != round && hp == 100 && kills.isEmpty() } == true }
+        back.room.manage(END)
+        a.await { it.fight == null && it.lobby?.players?.all { p -> p.registered && !p.ready } == true }
+    }
+
 
     private inner class Phone(val name: String, code: String = "A123") {
         @Volatile var view = RoomView("")
-        val room = Room(local, code, name) { view = it }.also { rooms.add(it) }
+        val room = Room(local, code, name, clock = { now }) { view = it }.also { rooms.add(it) }
 
         fun await(condition: (RoomView) -> Boolean): RoomView {
             val start = System.nanoTime()

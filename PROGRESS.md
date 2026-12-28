@@ -76,3 +76,21 @@ Termux passed 17 JVM tests including simulated loopback profile synchronization,
 conflicts and handoff. Bash, XML and whitespace checks passed. GitHub Actions
 runs the Android build, lint, native synthetic fixtures, ABI checks and emulator
 launch. Physical step 4 still needs two phones and a player report.
+
+## Milestone 5 · 0.5.0
+
+The player reported “All stuffs are ok” for milestone 4, requested removal
+of clothing registration and detection, and deferred false-positive debugging
+and detection improvements to milestone 9. No device details were given.
+
+Start now opens Team Elimination with patch-only matching at touch-down,
+private combat snapshots, host-ordered shots, pause, scoreboard, victory,
+seat recovery, acknowledged transfer and fresh rematches. Ready requests
+camera permission. A disconnected guest uses Reconnect on the same phone
+while the room is paused. The host can resume after recovery or end the
+match. Transfer leaves play paused for the new host.
+
+Termux passed 22 JVM tests including fake clocks and loopback WebSockets,
+Bash syntax, XML and whitespace checks. GitHub Actions runs Android build,
+lint, packaging, synthetic camera and native fixtures, and emulator launch.
+Physical step 5 is pending on two to four phones.
