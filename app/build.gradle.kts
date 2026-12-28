@@ -60,6 +60,7 @@ kotlin {
 }
 
 dependencies {
+    implementation("org.java-websocket:Java-WebSocket:1.6.0")
     debugImplementation("androidx.activity:activity:1.10.1")
     for (module in listOf("camera-camera2", "camera-lifecycle", "camera-view")) {
         debugImplementation("androidx.camera:$module:1.4.2")

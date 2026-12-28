@@ -2,6 +2,10 @@ package app.simpletag.game
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
+import app.simpletag.game.network.RoomLifetime
+import app.simpletag.game.network.RoomView
+import app.simpletag.game.network.WifiLobby
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
@@ -26,6 +30,9 @@ class MainActivity : Activity() {
     private lateinit var container: FrameLayout
     private lateinit var settings: LocalSettings
     private var screen = Screen.LOGO
+    private var wifi: WifiLobby? = null
+    private val lifetime = RoomLifetime()
+    private var pickerRequest: Int? = null
     private var joining = false
     private var nickname = ""
     private var roomCode = ""
@@ -44,7 +51,7 @@ class MainActivity : Activity() {
             nickname = savedInstanceState.getString("nickname").orEmpty()
             roomCode = savedInstanceState.getString("roomCode").orEmpty()
             val restored = savedInstanceState.getString("screen")?.let(Screen::valueOf)
-            show(if (restored == null || restored == Screen.LOGO) Screen.HOME else restored)
+            show(if (restored == null || restored == Screen.LOGO) Screen.HOME else if (restored == Screen.LOBBY) Screen.ENTRY else restored)
         } else {
             show(Screen.LOGO)
         }
@@ -78,6 +85,8 @@ class MainActivity : Activity() {
     }
 
     private fun show(destination: Screen) {
+        wifi?.close()
+        wifi = null
         screen = destination
         container.removeAllViews()
         val layout = when (screen) {
@@ -152,16 +161,60 @@ class MainActivity : Activity() {
     private fun bindLobby() {
         findViewById<TextView>(R.id.title).setText(if (joining) R.string.join_lobby else R.string.host_lobby)
         findViewById<TextView>(R.id.player_name).text = nickname
-        if (joining) {
-            findViewById<TextView>(R.id.entered_code).apply {
-                text = getString(R.string.entered_code, roomCode)
-                visibility = View.VISIBLE
+        if (joining) findViewById<TextView>(R.id.entered_code).text = getString(R.string.entered_code, roomCode)
+        if (!joining) bindHostCameraPreview(nickname)
+        wifi = WifiLobby(this, nickname, roomCode) { view ->
+            wifi?.let {
+                renderLobby(view, it)
+                if (view.lobby != null) showHostPreviewButton(view.hosting, nickname)
             }
-            findViewById<View>(R.id.host_controls).visibility = View.GONE
-            findViewById<View>(R.id.change_team).visibility = View.GONE
-        } else {
-            bindHostCameraPreview(nickname)
         }
+        wifi?.start()
+    }
+
+    // Only a system image selection with a result can keep the room alive on Stop.
+    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+        if (requestCode >= 0 && screen == Screen.LOBBY &&
+            intent.action in listOf(Intent.ACTION_OPEN_DOCUMENT, Intent.ACTION_GET_CONTENT,
+                "android.provider.action.PICK_IMAGES")) {
+            pickerRequest = requestCode
+            lifetime.pickerOpened()
+        }
+        try {
+            super.startActivityForResult(intent, requestCode, options)
+        } catch (failure: RuntimeException) {
+            clearPicker(requestCode)
+            throw failure
+        }
+    }
+
+    private fun clearPicker(requestCode: Int) {
+        if (pickerRequest == requestCode) {
+            pickerRequest = null
+            lifetime.pickerReturned()
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        clearPicker(requestCode)
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
+    override fun onStop() {
+        if (lifetime.disconnectOnStop()) {
+            wifi?.let {
+                it.close()
+                renderLobby(RoomView(getString(R.string.left_room)), it)
+                wifi = null
+            }
+        }
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        wifi?.close()
+        wifi = null
+        super.onDestroy()
     }
 
     private fun bindSettings() {

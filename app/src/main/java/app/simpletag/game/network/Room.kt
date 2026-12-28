@@ -1,0 +1,419 @@
+package app.simpletag.game.network
+
+import app.simpletag.game.navigation.EntryValidation
+import org.java_websocket.WebSocket
+import org.java_websocket.client.WebSocketClient
+import org.java_websocket.drafts.Draft_6455
+import org.java_websocket.handshake.ClientHandshake
+import org.java_websocket.handshake.ServerHandshake
+import org.java_websocket.server.WebSocketServer
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.URI
+import java.nio.ByteBuffer
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.TimeUnit
+import javax.net.SocketFactory
+
+internal const val UNREACHABLE = "Room unreachable. Check the code, allow local network access and use the same non-guest Wi-Fi with device isolation off."
+internal const val DENIED = "Network access denied. Allow local network or nearby devices in app settings and retry."
+private const val LOST = "Host disconnected. Room ended. Go back to create or join a room."
+private fun draft() = Draft_6455(emptyList(), 4096)
+
+// One queue owns both ends during a transfer. Socket callbacks only enqueue events.
+internal class Room(
+    private val local: InetAddress,
+    private val code: String,
+    private val nickname: String,
+    private val factory: SocketFactory = SocketFactory.getDefault(),
+    private val changed: (RoomView) -> Unit
+) {
+    private val queue = Executors.newSingleThreadScheduledExecutor()
+    private var server: Listener? = null
+    private var current: Link? = null
+    private var next: Link? = null
+    private var state: Lobby? = null
+    private var me = token()
+    private var transfer: Transfer? = null
+    private var closed = false
+
+    private class Seat(val player: Player, val key: String = token(), var sequence: Long = 0)
+    private val peers = mutableMapOf<WebSocket, Seat>()
+    private val waiting = mutableMapOf<WebSocket, Player>()
+
+    private class Transfer(val target: String, val tickets: Map<String, String>) {
+        var committed = false
+        val acknowledged = mutableSetOf<String>()
+    }
+
+    private fun post(delay: Long = 0, work: () -> Unit) {
+        try {
+            queue.schedule({ if (!closed) work() }, delay, TimeUnit.MILLISECONDS)
+        } catch (_: RejectedExecutionException) {
+            // Late socket callback after teardown.
+        }
+    }
+
+    private fun render(message: String = if (state?.locked == true) "Lobby locked" else "Lobby open") {
+        changed(RoomView(message, state, me, waiting.values.toList(), transfer != null,
+            if (state?.host == me) server?.port ?: 0 else 0))
+    }
+
+    fun host() = post {
+        state = Lobby(code, me, listOf(Player(me, nickname)))
+        listen()
+    }
+
+    fun join(address: InetSocketAddress) = post {
+        render("Connecting…")
+        current = connect(address, "JOIN\t$code\t$nickname")
+    }
+
+    fun close() = post { finish(null) }
+
+    private fun finish(reason: String?) {
+        closed = true
+        current?.close()
+        next?.close()
+        server?.shutdown()
+        peers.clear()
+        waiting.clear()
+        state = null
+        transfer = null
+        if (reason != null) changed(RoomView(reason, ended = true))
+        queue.shutdownNow()
+    }
+
+    fun ready(value: Boolean) = post {
+        if (transfer == null) {
+            if (current == null) setReady(me, value) else current?.command("READY", value.toString())
+        }
+    }
+
+    private fun setReady(id: String, value: Boolean) {
+        val room = state ?: return
+        publish(room.copy(players = room.players.map { if (it.id == id) it.copy(ready = value) else it }))
+    }
+
+    enum class Action { APPROVE, REJECT, SWITCH, KICK, LOCK, TRANSFER }
+
+    fun manage(action: Action, id: String = "") = post {
+        val room = state ?: return@post
+        if (room.host != me || transfer != null) return@post
+        val request = waiting.entries.firstOrNull { it.value.id == id }
+        val peer = peers.entries.firstOrNull { it.value.player.id == id }
+        when (action) {
+            Action.APPROVE -> if (request != null && !room.locked && room.players.size < 4) {
+                val player = waiting.remove(request.key)!!
+                val seat = Seat(player)
+                peers[request.key] = seat
+                request.key.tell("SEAT\t$id\t${seat.key}")
+                publish(room.copy(players = room.players + player))
+            }
+            Action.REJECT -> request?.key?.reject("Host declined. Go back to retry.")
+            Action.SWITCH -> publish(room.copy(players = room.players.map {
+                if (it.id == id) it.copy(bravo = !it.bravo) else it
+            }))
+            Action.KICK -> peer?.key?.reject("Removed by host. Go back to join another room.")
+            Action.LOCK -> {
+                waiting.keys.toList().forEach { it.reject("Lobby locked. Ask the host to unlock it.") }
+                publish(room.copy(locked = !room.locked))
+            }
+            Action.TRANSFER -> if (peer != null) {
+                if (waiting.isNotEmpty()) return@post render("Approve or decline pending requests first.")
+                val tickets = room.players.filter { it.id != id }.associate { it.id to token() }
+                freeze(id, tickets)
+                peer.key.tell("PREPARE\t" + tickets.values.joinToString("\t"))
+            }
+        }
+    }
+
+    private fun publish(room: Lobby) {
+        state = room
+        val message = "STATE\t" + room.encode()
+        peers.keys.forEach { it.tell(message) }
+        render()
+    }
+
+    private fun WebSocket.tell(message: String) {
+        if (isOpen) runCatching { send(message) }.onFailure { close() }
+    }
+
+    private fun WebSocket.reject(reason: String) {
+        tell("ERROR\t$reason")
+        close()
+        departed(this)
+    }
+
+    private fun departed(socket: WebSocket) {
+        if (waiting.remove(socket) != null) render()
+        val seat = peers.remove(socket) ?: return
+        val room = state ?: return
+        if (transfer?.committed == true) return
+        if (transfer != null) {
+            abort()
+            if (room.host != me) return
+        }
+        publish(room.copy(players = room.players.filter { it.id != seat.player.id }))
+    }
+
+    private fun receive(socket: WebSocket, parts: List<String>) {
+        val room = state ?: return
+        val seat = peers[socket]
+        val move = transfer
+        if (seat == null) {
+            require(socket !in waiting && socket.isOpen)
+            if (move != null && room.host != me) {
+                require(parts.size == 4 && parts[0] == "RESUME" && parts[1] == code)
+                val id = parts[2]
+                require(move.tickets[id] == parts[3] && peers.values.none { it.player.id == id })
+                val restored = Seat(room.players.single { it.id == id })
+                peers[socket] = restored
+                socket.tell("SEAT\t$id\t${restored.key}")
+                return
+            }
+            require(parts.size == 3 && parts[0] == "JOIN")
+            val name = EntryValidation.nickname(parts[2])
+            val error = when {
+                parts[1] != code -> "Wrong room. Check the four-character code."
+                room.locked -> "Lobby locked. Ask the host to unlock it."
+                move != null -> "Changing host. Try again shortly."
+                name == null -> "Invalid nickname. Choose another name."
+                (room.players + waiting.values).any { it.name.equals(name, true) } ->
+                    "Nickname taken. Go back and choose another."
+                room.players.size + waiting.size >= 4 -> "Room full. Try again when a seat opens."
+                else -> null
+            }
+            if (error != null) return socket.reject(error)
+            waiting[socket] = Player(token(), name!!)
+            socket.tell("WAIT")
+            render()
+            return
+        }
+        require(parts.size == 4 && parts[0] == seat.key && parts[1].toLong() == seat.sequence + 1)
+        seat.sequence++
+        val id = seat.player.id
+        when (parts[2]) {
+            "ACK" -> {
+                require(move != null && move.target == me && parts[3] == room.epoch.toString())
+                require(move.acknowledged.add(id))
+                if (move.acknowledged.size == move.tickets.size) current?.command("QUORUM", parts[3])
+            }
+            "READY" -> if (move == null) setReady(id, parts[3].toBooleanStrict())
+            "PORT" -> {
+                require(move != null && move.target == id && next == null)
+                val address = socket.remoteSocketAddress.address
+                val port = parts[3].toInt()
+                require(port in 1024..65535)
+                peers.forEach { (other, guest) ->
+                    val ticket = move.tickets[guest.player.id]
+                    if (ticket != null) other.tell("MOVE\t$id\t${address.hostAddress}\t$port\t$ticket")
+                }
+                migrate(InetSocketAddress(address, port), move.tickets.getValue(me))
+            }
+            "QUORUM" -> {
+                require(move != null && move.target == id && !move.committed)
+                require(next?.key != null && parts[3] == room.epoch.toString())
+                move.committed = true
+                socket.tell("COMMIT")
+            }
+            "FAIL" -> if (move != null && !move.committed) abort()
+            else -> socket.reject("Unauthorized command.")
+        }
+    }
+
+    private fun freeze(target: String, tickets: Map<String, String>) {
+        val move = Transfer(target, tickets)
+        transfer = move
+        render("Verifying new host…")
+        post(10000) {
+            if (transfer === move) {
+                if (move.committed || current?.isClosed == true) finish(LOST) else abort()
+            }
+        }
+    }
+
+    private fun abort() {
+        val move = transfer ?: return
+        if (move.committed) return finish(LOST)
+        transfer = null
+        if (state?.host == me) {
+            peers.keys.forEach { it.tell("ABORT") }
+        } else {
+            current?.command("FAIL", "0")
+            stopListener()
+        }
+        next?.close()
+        next = null
+        render("Transfer failed. Original host retained. Check Wi-Fi and retry.")
+    }
+
+    private fun migrate(address: InetSocketAddress, ticket: String) {
+        next = connect(address, "RESUME\t$code\t$me\t$ticket")
+    }
+
+    private fun fromHost(link: Link, parts: List<String>) {
+        val room = state
+        val standby = link === next
+        if (link !== current && !standby) return
+        if (standby) require(parts.first() in listOf("SEAT", "STATE", "ERROR"))
+        when (parts.first()) {
+            "WAIT" -> render("Waiting for host approval…")
+            "ERROR" -> if (standby) abort() else finish(parts[1])
+            "SEAT" -> {
+                require(link.key == null && (!standby || parts[1] == me))
+                me = parts[1]
+                link.key = parts[2]
+                if (standby) link.command("ACK", room!!.epoch.toString())
+            }
+            "STATE" -> {
+                val update = Lobby.decode(parts.drop(1))
+                require(link.key != null && update.code == code && update.players.any { it.id == me })
+                if (standby) {
+                    require(room != null && update == room.copy(host = transfer!!.target, epoch = room.epoch + 1))
+                    current?.close()
+                    current = link
+                    next = null
+                    transfer = null
+                    stopListener()
+                } else {
+                    require(update.host != me && (room == null || room.epoch == update.epoch))
+                }
+                state = update
+                render()
+            }
+            "PREPARE" -> {
+                require(room != null && transfer == null && parts.size == room.players.size)
+                val ids = room.players.map { it.id }.filter { it != me }
+                freeze(me, ids.zip(parts.drop(1)).toMap())
+                listen()
+            }
+            "MOVE" -> {
+                require(room != null && transfer == null && room.players.any { it.id == parts[1] })
+                val address = InetAddress.getByName(parts[2])
+                require(sameLan(address))
+                freeze(parts[1], emptyMap())
+                migrate(InetSocketAddress(address, parts[3].toInt()), parts[4])
+            }
+            "COMMIT" -> {
+                require(room != null && transfer?.target == me && peers.size == room.players.size - 1)
+                current?.close()
+                current = null
+                transfer = null
+                publish(room.copy(host = me, epoch = room.epoch + 1))
+            }
+            "ABORT" -> abort()
+            else -> error("Invalid message")
+        }
+    }
+
+    private fun stopListener() {
+        server?.shutdown()
+        server = null
+        peers.clear()
+        waiting.clear()
+    }
+
+    private fun listen() {
+        val listener = Listener()
+        server = listener
+        listener.connectionLostTimeout = 3
+        listener.start()
+    }
+
+    private inner class Listener : WebSocketServer(InetSocketAddress(local, 0), 1, listOf(draft())) {
+        override fun onStart() = post {
+            if (server === this) {
+                if (transfer == null) render() else current?.command("PORT", port.toString())
+            }
+        }
+
+        override fun onOpen(conn: WebSocket, handshake: ClientHandshake) {
+            val address = conn.remoteSocketAddress?.address
+            if (connections.size > 10 || address == null || !sameLan(address)) conn.close()
+            post(6000) {
+                if (server === this && conn !in peers && conn !in waiting) conn.close()
+            }
+        }
+
+        override fun onMessage(conn: WebSocket, message: String) = post {
+            if (server === this && conn.isOpen) {
+                try {
+                    receive(conn, message.split('\t'))
+                } catch (_: RuntimeException) {
+                    conn.reject("Invalid room command.")
+                }
+            }
+        }
+
+        override fun onMessage(conn: WebSocket, bytes: ByteBuffer) = conn.close()
+        override fun onClose(conn: WebSocket, code: Int, reason: String, remote: Boolean) = post {
+            if (server === this) departed(conn)
+        }
+
+        override fun onError(conn: WebSocket?, ex: Exception) = post {
+            if (server === this && conn == null) {
+                if (transfer?.target == me) abort()
+                else finish(if (ex is SecurityException) DENIED else UNREACHABLE)
+            }
+        }
+
+        fun shutdown() {
+            Thread { runCatching { stop(300) } }.start()
+        }
+    }
+
+    private fun sameLan(address: InetAddress) = address.isLoopbackAddress == local.isLoopbackAddress &&
+        (address.isLoopbackAddress || address.isSiteLocalAddress || address.isLinkLocalAddress)
+
+    private fun connect(address: InetSocketAddress, hello: String): Link {
+        val link = Link(address, hello)
+        link.connectionLostTimeout = 3
+        link.setSocketFactory(factory)
+        link.connect()
+        post(6500) {
+            if (link === current && state == null && !link.waiting) finish(UNREACHABLE)
+        }
+        return link
+    }
+
+    private inner class Link(address: InetSocketAddress, val hello: String) :
+        WebSocketClient(URI("ws://${address.address.hostAddress}:${address.port}/"), draft(), emptyMap(), 4000) {
+        var key: String? = null
+        var waiting = false
+        private var sequence = 0L
+
+        fun command(action: String, value: String) {
+            if (isOpen && key != null) runCatching { send("$key\t${++sequence}\t$action\t$value") }
+        }
+
+        override fun onOpen(handshake: ServerHandshake) = post {
+            if (this === current || this === next) {
+                if (isOpen) runCatching { send(hello) }
+            } else close()
+        }
+
+        override fun onMessage(message: String) = post {
+            try {
+                waiting = message == "WAIT"
+                fromHost(this, message.split('\t'))
+            } catch (_: RuntimeException) {
+                if (this === next) abort() else finish(LOST)
+            }
+        }
+
+        override fun onMessage(bytes: ByteBuffer) = close()
+        override fun onError(ex: Exception) = post {
+            if (ex is SecurityException && this === current) finish(DENIED)
+        }
+
+        override fun onClose(code: Int, reason: String, remote: Boolean) = post {
+            if (this === next) abort()
+            if (this === current) {
+                if (next == null) finish(if (state == null) UNREACHABLE else LOST)
+                else post(1500) { if (this === current) finish(LOST) }
+            }
+        }
+    }
+}

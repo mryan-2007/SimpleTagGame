@@ -24,6 +24,8 @@ import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.simpletag.game.nativecheck.NativeBridge
 import org.hamcrest.Matchers.not
+import org.hamcrest.Matchers.anyOf
+import org.hamcrest.Matchers.startsWith
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -59,7 +61,10 @@ class MainActivityTest {
             onView(withId(R.id.open_lobby)).perform(scrollTo(), click())
             onView(withId(R.id.title)).check(matches(withText(R.string.host_lobby)))
             onView(withId(R.id.player_name)).check(matches(withText("Red Fox")))
-            onView(withId(R.id.network_status)).check(matches(withText(R.string.network_unavailable)))
+            onView(withId(R.id.network_status)).check(matches(withText(anyOf(
+                startsWith("Opening room"), startsWith("Lobby open"), startsWith("Connect to the same"),
+                startsWith("Discovery unavailable"), startsWith("Network access denied"), startsWith("Room unreachable")
+            ))))
             onView(withId(R.id.start_match)).check(matches(not(isEnabled())))
             pressBack()
             onView(withId(R.id.nickname)).check(matches(withText("Red Fox")))

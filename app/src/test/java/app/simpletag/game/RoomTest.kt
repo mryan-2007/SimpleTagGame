@@ -1,0 +1,183 @@
+package app.simpletag.game
+
+import app.simpletag.game.network.*
+import app.simpletag.game.network.Room.Action.*
+import org.java_websocket.client.WebSocketClient
+import org.java_websocket.handshake.ServerHandshake
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Test
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.URI
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+
+class RoomTest {
+    private val local = InetAddress.getByName("127.0.0.1")
+    private val rooms = mutableListOf<Room>()
+
+    private inner class Phone(val name: String, code: String = "A123") {
+        @Volatile var view = RoomView("")
+        val room = Room(local, code, name) { view = it }.also { rooms.add(it) }
+
+        fun await(condition: (RoomView) -> Boolean): RoomView {
+            val start = System.nanoTime()
+            while (System.nanoTime() - start < 6_000_000_000L) {
+                val snapshot = view
+                if (condition(snapshot)) return snapshot
+                Thread.sleep(10)
+            }
+            error("$name timed out with $view")
+        }
+
+        fun connect(host: Phone) {
+            room.join(InetSocketAddress(local, host.await { it.port > 0 }.port))
+        }
+
+        fun approve(guest: Phone) {
+            guest.connect(this)
+            val request = await { it.requests.any { p -> p.name == guest.name } }
+                .requests.single { it.name == guest.name }
+            room.manage(APPROVE, request.id)
+            guest.await { it.lobby != null }
+        }
+    }
+
+    @After fun cleanup() = rooms.forEach { it.close() }
+
+    @Test fun admissionLockKickAndHostLoss() {
+        val host = Phone("A")
+        host.room.host()
+        fun refused(name: String, reason: String, code: String = "A123") {
+            val guest = Phone(name, code)
+            guest.connect(host)
+            guest.await { it.status.startsWith(reason) && it.lobby == null }
+        }
+        refused("Guest", "Wrong room", "FFFF")
+        refused("a", "Nickname taken")
+        val pending = Phone("B")
+        pending.connect(host)
+        pending.await { it.status.startsWith("Waiting") }
+        refused("b", "Nickname taken")
+        host.room.manage(REJECT, host.await { it.requests.isNotEmpty() }.requests.single().id)
+        pending.await { it.status.startsWith("Host declined") }
+        val b = Phone("B")
+        host.approve(b)
+        host.room.manage(LOCK)
+        b.await { it.lobby?.locked == true }
+        refused("C", "Lobby locked")
+        host.room.manage(LOCK)
+        b.await { it.lobby?.locked == false }
+        host.approve(Phone("C"))
+        host.approve(Phone("D"))
+        refused("E", "Room full")
+        host.room.manage(KICK, b.view.me)
+        b.await { it.status.startsWith("Removed") }
+        val e = Phone("E")
+        host.approve(e)
+        host.room.close()
+        e.await { it.status.startsWith("Host disconnected") && it.lobby == null }
+    }
+
+    @Test fun transfersFrozenRosterAndAuthorityWithThreeClients() {
+        val a = Phone("A")
+        a.room.host()
+        val b = Phone("B")
+        val c = Phone("C")
+        val d = Phone("D")
+        listOf(b, c, d).forEach { a.approve(it) }
+        a.room.manage(SWITCH, b.view.me)
+        a.room.manage(SWITCH, c.view.me)
+        a.room.manage(LOCK)
+        listOf(a,b,c,d).forEach { it.room.ready(true) }
+        val before = a.await { it.lobby?.run { locked && players.all { p -> p.ready } } == true }.lobby!!
+        assertFalse(before.canStart)
+        assertTrue(before.copy(players = before.players.map { it.copy(registered = true) }).canStart)
+        a.room.manage(TRANSFER, b.view.me)
+        val after = before.copy(host = b.view.me, epoch = 2)
+        listOf(a,b,c,d).forEach { phone -> phone.await { it.lobby == after && !it.frozen } }
+        a.room.manage(LOCK)
+        b.room.manage(KICK, d.view.me)
+        d.await { it.status.startsWith("Removed") }
+        c.room.close()
+        a.await { it.lobby?.players?.size == 2 && it.lobby.locked }
+        b.room.manage(LOCK)
+        a.await { it.lobby?.locked == false }
+        b.approve(Phone("E"))
+    }
+
+    private fun rogue(host: Phone, inbox: LinkedBlockingQueue<String>): WebSocketClient {
+        val port = host.await { it.port > 0 }.port
+        val client = object : WebSocketClient(URI("ws://127.0.0.1:$port/")) {
+            override fun onOpen(handshake: ServerHandshake) = send("JOIN\tA123\tX")
+            override fun onMessage(text: String) { inbox.offer(text) }
+            override fun onError(ex: Exception) = Unit
+            override fun onClose(code: Int, reason: String, remote: Boolean) = Unit
+        }
+        assertTrue(client.connectBlocking(4, TimeUnit.SECONDS))
+        host.room.manage(APPROVE, host.await { it.requests.isNotEmpty() }.requests.single().id)
+        assertEquals("WAIT", inbox.poll(4, TimeUnit.SECONDS))
+        return client
+    }
+
+    @Test fun unauthorizedCommandReplayAndFailedTransfer() {
+        val a = Phone("A")
+        a.room.host()
+        val b = Phone("B")
+        a.approve(b)
+        for (action in listOf("LOCK", "READY", "TRANSFER")) {
+            val inbox = LinkedBlockingQueue<String>()
+            val client = rogue(a, inbox)
+            try {
+                val (_, id, key) = inbox.poll(4, TimeUnit.SECONDS)!!.split('\t')
+                assertTrue(inbox.poll(4, TimeUnit.SECONDS)!!.startsWith("STATE"))
+                when (action) {
+                    "TRANSFER" -> {
+                        a.room.manage(TRANSFER, id)
+                        assertTrue(inbox.poll(4, TimeUnit.SECONDS)!!.startsWith("PREPARE"))
+                        client.send("$key\t1\tFAIL\t0")
+                        a.await { it.status.startsWith("Transfer failed") && it.hosting && !it.frozen }
+                    }
+                    else -> {
+                        val message = "$key\t1\t$action\ttrue"
+                        client.send(message)
+                        if (action == "READY") {
+                            assertTrue(inbox.poll(4, TimeUnit.SECONDS)!!.startsWith("STATE"))
+                            client.send(message)
+                        }
+                        assertTrue(inbox.poll(4, TimeUnit.SECONDS)!!.startsWith("ERROR"))
+                    }
+                }
+            } finally {
+                client.close()
+            }
+            a.await { it.lobby?.players?.size == 2 && !it.lobby.locked }
+        }
+        a.room.manage(LOCK)
+        b.await { it.lobby?.locked == true }
+    }
+
+    @Test fun discoveryMatchesExactCodeAndRejectsAmbiguity() {
+        val lookup = CodeLookup("AB12")
+        assertFalse(lookup.found("ST-AB13-first-1"))
+        assertTrue(lookup.found("ST-AB12-first-1"))
+        assertFalse(lookup.found("ST-AB12-first-1"))
+        assertFalse(lookup.conflicts("first"))
+        assertTrue(lookup.found("ST-AB12-other-1"))
+        assertTrue(lookup.collision)
+        assertTrue(lookup.conflicts("first"))
+        assertNull(lookup.single)
+        lookup.lost("ST-AB12-other-1")
+        assertEquals("ST-AB12-first-1", lookup.single)
+    }
+
+    @Test fun pickerIsDifferentFromMinimize() {
+        val lifetime = RoomLifetime()
+        assertTrue(lifetime.disconnectOnStop())
+        lifetime.pickerOpened()
+        assertFalse(lifetime.disconnectOnStop())
+        lifetime.pickerReturned()
+        assertTrue(lifetime.disconnectOnStop())
+    }
+}

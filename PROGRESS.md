@@ -43,3 +43,20 @@ APK and runs device tests with a synthetic frame source for the camera HUD.
 The Redmi A5 checkpoint still needs real-device confirmation of camera alignment
 at both landscape rotations and all zooms, permission recovery, torch, immersive
 display and saved HUD settings. No physical camera test has passed yet.
+
+## Milestone 3 · 0.3.0
+
+The player reported “Everything is alright. No problem” for milestone 2.
+No model, Android version or individual camera results were supplied.
+
+Added Wi-Fi NSD code lookup and an embedded WebSocket lobby with four seats,
+host approvals, team controls, locking, kicks, manual ready, acknowledged
+handoff and host loss. A system image picker has separate lifecycle routing.
+Registration remains pending and Start stays gated. Use a trusted private
+IPv4 Wi-Fi network. The debug camera preview leaves the room.
+
+Termux ran 16 JVM tests including real loopback sockets and simulated
+discovery and lifecycle events. Bash syntax, XML and whitespace checks passed.
+GitHub Actions handles the Android build, lint, instrumentation and launch.
+Physical step 3 is pending on two and four phones, including rejoining after
+handoff and minimizing each role separately.

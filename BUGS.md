@@ -40,3 +40,11 @@ visible while the landscape keyboard is open.
 - CI run 52230800271 timed out waiting for focus after entering immersive mode.
   CI now acknowledges Android’s first-use fullscreen tutorial on the emulator
   before instrumentation. The fullscreen and UI assertions still run.
+
+## Milestone 3 · 0.3.0
+
+- The milestone 2 player report was “Everything is alright. No problem”.
+  No blocking regression was reported.
+- Wi-Fi discovery, device isolation, permission recovery and handoff between
+  physical phones remain unverified. Loopback tests cannot validate router
+  multicast behavior. System picker routing is simulated until registration.

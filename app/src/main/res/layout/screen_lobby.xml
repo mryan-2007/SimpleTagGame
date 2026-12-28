@@ -6,125 +6,102 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="24dp">
-        <TextView
-            android:id="@+id/title"
-            style="@style/TagHeading"
+        android:padding="12dp">
+        <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical">
+            <TextView
+                android:id="@+id/title"
+                style="@style/TagHeading"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+            <TextView
+                android:id="@+id/entered_code"
+                style="@style/TagBody"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:textColor="@color/tag_white"
+                android:textSize="22sp" />
+            <TextView
+                android:id="@+id/player_name"
+                style="@style/TagBody"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:maxWidth="140dp" />
+        </LinearLayout>
         <TextView
             android:id="@+id/network_status"
             style="@style/TagBody"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/network_unavailable"
             android:textColor="@color/tag_red" />
-        <TextView
-            android:id="@+id/entered_code"
-            style="@style/TagBody"
+        <LinearLayout
+            android:id="@+id/commands"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:visibility="gone" />
+            android:layout_marginVertical="6dp">
+            <LinearLayout
+                android:id="@+id/host_controls"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="2">
+                <Button
+                    android:id="@+id/lock"
+                    style="@style/TagButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:enabled="false"
+                    android:text="@string/lock_lobby" />
+                <Button
+                    android:id="@+id/start_match"
+                    style="@style/TagButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:enabled="false"
+                    android:text="@string/start_match" />
+            </LinearLayout>
+            <Button
+                android:id="@+id/ready"
+                style="@style/TagButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:enabled="false"
+                android:text="@string/ready" />
+            <Button
+                android:id="@+id/back"
+                style="@style/TagButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/back" />
+        </LinearLayout>
+        <LinearLayout
+            android:id="@+id/requests"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:baselineAligned="false"
-            android:orientation="horizontal">
+            android:baselineAligned="false">
             <LinearLayout
+                android:id="@+id/alpha"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="8dp"
                 android:layout_weight="1"
-                android:background="@color/tag_surface"
-                android:orientation="vertical"
-                android:padding="12dp">
-                <TextView
-                    style="@style/TagHeading"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/alpha_team"
-                    android:textSize="22sp" />
-                <TextView
-                    android:id="@+id/player_name"
-                    style="@style/TagBody"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:textColor="@color/tag_white" />
-                <TextView
-                    style="@style/TagBody"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/player_status" />
-                <Button
-                    android:id="@+id/change_team"
-                    style="@style/TagButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:enabled="false"
-                    android:text="@string/change_team" />
-            </LinearLayout>
+                android:orientation="vertical" />
             <LinearLayout
+                android:id="@+id/bravo"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:background="@color/tag_surface"
-                android:orientation="vertical"
-                android:padding="12dp">
-                <TextView
-                    style="@style/TagHeading"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/bravo_team"
-                    android:textSize="22sp" />
-                <TextView
-                    style="@style/TagBody"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/empty_team" />
-            </LinearLayout>
+                android:orientation="vertical" />
         </LinearLayout>
-        <LinearLayout
-            android:id="@+id/host_controls"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
-            <Button
-                style="@style/TagButton"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:enabled="false"
-                android:text="@string/manage_players" />
-            <Button
-                style="@style/TagButton"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:enabled="false"
-                android:text="@string/lock_lobby" />
-            <Button
-                android:id="@+id/start_match"
-                style="@style/TagButton"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:enabled="false"
-                android:text="@string/start_match" />
-        </LinearLayout>
-        <Button
-            android:id="@+id/ready"
-            style="@style/TagButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:enabled="false"
-            android:text="@string/ready" />
-        <Button
-            android:id="@+id/back"
-            style="@style/TagButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/back" />
     </LinearLayout>
 </ScrollView>
