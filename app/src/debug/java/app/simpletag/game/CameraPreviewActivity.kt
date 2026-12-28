@@ -62,7 +62,6 @@ class CameraPreviewActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enterImmersiveMode()
         settings = LocalSettings(this)
         val fakeFactory = testSourceFactory
         fake = fakeFactory != null
@@ -81,6 +80,7 @@ class CameraPreviewActivity : ComponentActivity() {
             insets
         }
         setContentView(root)
+        enterImmersiveMode()
         hud.scope(zoom)
         source.display(zoom, settings.cameraDisplay)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {

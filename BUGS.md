@@ -26,7 +26,7 @@ visible while the landscape keyboard is open.
   Android back, home and recents strip. Both bars now use immersive mode.
   Real-device confirmation is pending, including after returning from Settings.
 - The player thought menu-button vibration felt light and expects stronger
-  vibration in gameplay. Menus retain the existing subtle system haptic.
+  vibration in gameplay. Menu buttons use Android’s subtle system haptic.
   Taking damage and elimination still need their gameplay triggers and physical
   feedback checks. The report did not include the device model or Android version.
 - Host transform testing caught an exact centered pixel falling one column short
@@ -34,3 +34,6 @@ visible while the landscape keyboard is open.
   for the matrix rounding at pixel edges and has a regression test.
 - CI run 52229844769 rejected the mutable rotation field passed to CameraX.
   Both use cases now receive the current display rotation directly.
+- CI run 52230215990 found a preview startup crash when immersive mode accessed
+  the window before its content was installed. The preview now installs its
+  content before enabling immersive mode.
